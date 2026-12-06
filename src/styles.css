@@ -12,6 +12,16 @@
 * {
   box-sizing: border-box;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
 }
 
 html,
@@ -21,6 +31,8 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
   background: var(--bg-dark);
   color: var(--text);
   font-family: system-ui, -apple-system, 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
@@ -32,6 +44,7 @@ body {
   width: 100vw;
   height: 100vh;
   display: block;
+  touch-action: none;
 }
 
 .hidden {
@@ -315,6 +328,7 @@ select {
   inset: 0;
   z-index: 20;
   pointer-events: none;
+  touch-action: none;
   padding: 16px;
 }
 
@@ -473,37 +487,45 @@ select {
   gap: 14px;
 }
 
-/* Mobile Touch Controls (auto-shown on coarse pointer / small screens) */
+/* Mobile Touch Controls (auto-shown on coarse/touch screens) */
 #touch-controls {
   display: none;
   position: fixed;
-  left: 16px;
-  right: 16px;
-  bottom: 18px;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
   z-index: 25;
   justify-content: space-between;
   pointer-events: none;
+  touch-action: none;
 }
 
 .touch-group {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   pointer-events: auto;
+  touch-action: none;
 }
 
 .touch-btn {
-  width: 62px;
-  height: 62px;
+  width: 60px;
+  height: 60px;
   border-radius: 50%;
-  background: rgba(15, 23, 42, 0.75);
-  border: 2px solid rgba(56, 189, 248, 0.65);
+  background: rgba(15, 23, 42, 0.78);
+  border: 2px solid rgba(56, 189, 248, 0.72);
   color: #fff;
   font-weight: 900;
   font-size: 16px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: pointer;
 }
 
 .touch-btn.active {
-  background: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.5);
+  transform: scale(0.95);
 }
 
 /* OSM ODbL Mandatory Attribution */
@@ -529,17 +551,107 @@ select {
     grid-template-columns: 1fr;
     overflow-y: auto;
     pointer-events: auto;
+    touch-action: pan-y;
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  .panel {
+    max-height: none;
+    overflow-y: visible;
   }
   .center-stage {
     display: none;
   }
 }
 
-@media (pointer: coarse) {
+@media (pointer: coarse), (hover: none) {
   #touch-controls {
     display: flex;
   }
   .hud-bottom {
-    bottom: 92px;
+    bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-height: 540px), ((pointer: coarse) and (max-width: 1024px)) {
+  #hud-overlay {
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left));
+  }
+  .hud-top {
+    gap: 6px;
+    align-items: center;
+  }
+  .hud-top .hud-card {
+    padding: 4px 8px;
+    gap: 8px !important;
+    border-radius: 10px;
+    white-space: nowrap;
+  }
+  .hud-top .hud-card > div > div:first-child {
+    font-size: 9px !important;
+  }
+  .hud-top .hud-card > div > div:last-child {
+    font-size: 13px !important;
+  }
+  .hud-top .pill-btn {
+    padding: 4px 7px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .road-badge {
+    padding: 3px 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .hud-bottom {
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    bottom: calc(74px + env(safe-area-inset-bottom));
+  }
+  #minimap-canvas {
+    width: 92px;
+    height: 92px;
+    border-radius: 10px;
+  }
+  .quick-chat-bar,
+  #hud-cam-label {
+    display: none !important;
+  }
+  .speedometer {
+    min-width: 138px;
+    padding: 6px 12px;
+    border-radius: 12px;
+  }
+  .speed-num {
+    font-size: 30px;
+  }
+  .speed-unit {
+    font-size: 10px;
+  }
+  .rpm-bar {
+    height: 5px;
+    margin: 4px 0 3px;
+  }
+  .nitro-row {
+    margin-bottom: 0;
+  }
+  .nitro-label {
+    font-size: 9px;
+  }
+  .touch-btn {
+    width: 54px;
+    height: 54px;
+    font-size: 15px;
+  }
+  #osm-attribution {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    bottom: 2px;
+    font-size: 9px;
+    padding: 1px 6px;
+    white-space: nowrap;
+    max-width: calc(100vw - 380px);
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }

@@ -126,7 +126,7 @@ class FormosaGpApp {
     this.camera = new THREE.PerspectiveCamera(
       62,
       window.innerWidth / window.innerHeight,
-      0.2,
+      0.4,
       3600
     );
 
@@ -523,7 +523,16 @@ class FormosaGpApp {
       this.returnToGarage();
     });
 
-    // Mobile Touch Controls binding
+    // Mobile Touch Controls binding & iOS native callout suppression
+    for (const id of ['game-canvas', 'hud-overlay', 'touch-controls']) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      el.addEventListener('contextmenu', (e) => e.preventDefault());
+      el.addEventListener('selectstart', (e) => {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA') e.preventDefault();
+      });
+    }
     this.input.bindTouchButton(document.getElementById('touch-left'), 'left');
     this.input.bindTouchButton(document.getElementById('touch-right'), 'right');
     this.input.bindTouchButton(document.getElementById('touch-gas'), 'throttle');
@@ -669,6 +678,7 @@ class FormosaGpApp {
     this.env.setSkylineVisible(true);
     document.getElementById('menu-overlay')?.classList.add('hidden');
     document.getElementById('hud-overlay')?.classList.remove('hidden');
+    document.getElementById('touch-controls')?.classList.remove('hidden');
     document.getElementById('finish-modal')?.classList.add('hidden');
     this.setText('hud-plate', this.selectedPlate);
     this.setText('hud-road', map.checkpoints[0]?.roadName ?? '介壽路一段');
@@ -690,6 +700,7 @@ class FormosaGpApp {
     this.garageGroup.visible = true;
     this.worldGroup.visible = false;
     this.env.setSkylineVisible(false);
+    this.input.clearTouchControls();
     this.aiManager.clear();
     this.trafficManager.clear();
     if (this.playerController) {
@@ -699,6 +710,7 @@ class FormosaGpApp {
     this.sound.updateEngine(1000, 0, false, false);
     document.getElementById('menu-overlay')?.classList.remove('hidden');
     document.getElementById('hud-overlay')?.classList.add('hidden');
+    document.getElementById('touch-controls')?.classList.add('hidden');
     document.getElementById('countdown-banner')?.classList.add('hidden');
     this.rebuildGarageVehicle();
   }

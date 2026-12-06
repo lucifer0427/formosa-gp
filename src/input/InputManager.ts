@@ -10,6 +10,7 @@ export interface ActionCallbacks {
 export class InputManager {
   private keys = new Set<string>();
   private resetPending = false;
+  private touchButtonEls: HTMLElement[] = [];
   private touchState = {
     left: false,
     right: false,
@@ -22,7 +23,32 @@ export class InputManager {
   constructor(private callbacks: ActionCallbacks) {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', this.handleWindowBlur);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
+  }
+
+  private handleWindowBlur = (): void => {
+    this.keys.clear();
+    this.clearTouchControls();
+  };
+
+  private handleVisibilityChange = (): void => {
+    if (document.hidden) {
+      this.keys.clear();
+      this.clearTouchControls();
+    }
+  };
+
+  public clearTouchControls(): void {
+    this.touchState.left = false;
+    this.touchState.right = false;
+    this.touchState.throttle = false;
+    this.touchState.brake = false;
+    this.touchState.handbrake = false;
+    this.touchState.nitro = false;
+    for (const el of this.touchButtonEls) {
+      el.classList.remove('active');
+    }
   }
 
   private isTypingInInput(e: KeyboardEvent): boolean {
@@ -60,17 +86,46 @@ export class InputManager {
     control: keyof InputManager['touchState']
   ): void {
     if (!el) return;
-    const set = (v: boolean) => {
-      this.touchState[control] = v;
-      el.classList.toggle('active', v);
+    this.touchButtonEls.push(el);
+    const activePointers = new Set<number>();
+
+    const sync = () => {
+      const pressed = activePointers.size > 0;
+      this.touchState[control] = pressed;
+      el.classList.toggle('active', pressed);
     };
+
+    const preventNative = (e: Event) => {
+      e.preventDefault();
+    };
+
+    // Block iOS WebKit long-press text selection, magnifying glass & callout menu
+    el.addEventListener('touchstart', preventNative, { passive: false });
+    el.addEventListener('touchmove', preventNative, { passive: false });
+    el.addEventListener('touchend', preventNative, { passive: false });
+    el.addEventListener('touchcancel', preventNative, { passive: false });
+    el.addEventListener('contextmenu', preventNative);
+    el.addEventListener('selectstart', preventNative);
+
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      set(true);
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+        // Synthetic tests or unsupported pointers may ignore capture
+      }
+      activePointers.add(e.pointerId);
+      sync();
     });
-    el.addEventListener('pointerup', () => set(false));
-    el.addEventListener('pointercancel', () => set(false));
-    el.addEventListener('pointerleave', () => set(false));
+
+    const releasePointer = (e: PointerEvent) => {
+      if (activePointers.delete(e.pointerId)) {
+        sync();
+      }
+    };
+    el.addEventListener('pointerup', releasePointer);
+    el.addEventListener('pointercancel', releasePointer);
+    el.addEventListener('lostpointercapture', releasePointer);
   }
 
   public sample(): VehicleInputState {

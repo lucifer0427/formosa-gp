@@ -90,4 +90,82 @@ test.describe('Formosa GP Bade Edition E2E Verification', () => {
     expect(stateA.peerCount).toBeGreaterThanOrEqual(1);
     expect(stateB.peerCount).toBeGreaterThanOrEqual(1);
   });
+
+  test('renders non-overlapping HUD on mobile landscape (812x375) and accelerates via touch hold without text selection', async ({
+    browser,
+  }) => {
+    const mobileCtx = await browser.newContext({
+      viewport: { width: 812, height: 375 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await mobileCtx.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(msg.text());
+    });
+
+    await page.goto('./');
+    await expect(page.locator('#touch-controls')).toHaveClass(/hidden/);
+
+    await page.click('[data-track="danan-guangfeng"]');
+    await page.click('[data-mode="free-roam"]');
+    await page.click('[data-weather="sunset"]');
+    await page.click('[data-quality="low"]');
+    await page.click('#btn-start-game');
+
+    await expect(page.locator('#touch-controls')).toBeVisible();
+
+    const boxes = await page.evaluate(() => {
+      const rect = (sel: string) => {
+        const el = document.querySelector(sel)!;
+        const r = el.getBoundingClientRect();
+        return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, w: r.width, h: r.height };
+      };
+      return {
+        topLeft: rect('.hud-top .hud-card:first-child'),
+        topRight: rect('.hud-top .hud-card:last-child'),
+        minimap: rect('#minimap-canvas'),
+        speedometer: rect('.speedometer'),
+        gasBtn: rect('#touch-gas'),
+        leftBtn: rect('#touch-left'),
+      };
+    });
+
+    expect(boxes.topLeft.bottom).toBeLessThan(boxes.minimap.y);
+    expect(boxes.topRight.bottom).toBeLessThan(boxes.speedometer.y);
+    expect(boxes.minimap.bottom).toBeLessThan(boxes.leftBtn.y);
+    expect(boxes.speedometer.bottom).toBeLessThan(boxes.gasBtn.y);
+
+    // Hold #touch-gas via touch PointerEvent and verify acceleration without text selection
+    await page.locator('#touch-gas').dispatchEvent('pointerdown', {
+      pointerId: 1,
+      pointerType: 'touch',
+    });
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(
+            () =>
+              (
+                window as unknown as {
+                  __FORMOSA_GP__: { getState: () => { speedKmh: number } };
+                }
+              ).__FORMOSA_GP__.getState().speedKmh
+          ),
+        { timeout: 12_000 }
+      )
+      .toBeGreaterThan(10);
+
+    const selectedText = await page.evaluate(() => window.getSelection()?.toString() ?? '');
+    expect(selectedText).toBe('');
+
+    await page.locator('#touch-gas').dispatchEvent('pointerup', {
+      pointerId: 1,
+      pointerType: 'touch',
+    });
+    expect(errors).toEqual([]);
+    await mobileCtx.close();
+  });
 });

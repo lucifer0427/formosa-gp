@@ -331,6 +331,7 @@ function buildRibbonGeometry(
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
+  geo.computeBoundingSphere();
   return geo;
 }
 
@@ -360,15 +361,18 @@ export function buildBadeRoadsAndTerrain(
 ): RoadBuildResult {
   const group = new THREE.Group();
 
-  // 1. Base Taoyuan urban ground plane (deep dark soil/paving)
+  // 1. Base Taoyuan urban ground plane (subdivided + lowered + polygonOffset pushed back to prevent z-fighting)
   const groundMat = new THREE.MeshStandardMaterial({
     color: 0x2a2f36,
     roughness: 0.95,
     metalness: 0.04,
+    polygonOffset: true,
+    polygonOffsetFactor: 4,
+    polygonOffsetUnits: 4,
   });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(5400, 5400), groundMat);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(5400, 5400, 24, 24), groundMat);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.04;
+  ground.position.y = -0.25;
   ground.receiveShadow = true;
   group.add(ground);
 
@@ -408,6 +412,9 @@ export function buildBadeRoadsAndTerrain(
     roughness: 0.72,
     metalness: 0.08,
     envMapIntensity: 0.85,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
 
   const sidewalkTex = createSidewalkBrickTexture();
@@ -422,6 +429,7 @@ export function buildBadeRoadsAndTerrain(
     const geo = buildRibbonGeometry(road.points, road.width, yOffset, 7.5, 0);
     const mesh = new THREE.Mesh(geo, roadMaterial);
     mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
     group.add(mesh);
 
     // Raised Taiwanese red-brick sidewalks along main circuit edges (avoids cutting across junctions)
@@ -438,6 +446,7 @@ export function buildBadeRoadsAndTerrain(
         );
         const swMesh = new THREE.Mesh(swGeo, sidewalkMat);
         swMesh.receiveShadow = true;
+        swMesh.frustumCulled = false;
         group.add(swMesh);
       }
     }
@@ -504,6 +513,9 @@ export function buildBadeRoadsAndTerrain(
       roughness: 0.88,
       metalness: 0.0,
       envMapIntensity: 0.35,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     })
   );
   startLine.rotation.x = -Math.PI / 2;
@@ -525,6 +537,9 @@ export function buildBadeRoadsAndTerrain(
     metalness: 0.0,
     envMapIntensity: 0.35,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
   const decalGeo = new THREE.PlaneGeometry(14, 14);
   for (let i = 1; i < map.checkpoints.length; i += 2) {
