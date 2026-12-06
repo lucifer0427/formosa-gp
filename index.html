@@ -89,7 +89,7 @@
       <!-- Center 3D Rotating Garage Showcase -->
       <div class="center-stage">
         <div class="stage-badge">
-          WASD / 方向鍵駕駛 · Space 手煞車甩尾 · C 視角 · H 喇叭 · 1~4 喊話 · R 重置
+          WASD / 方向鍵駕駛 · Shift 氮氣加速 · Space 甩尾 · C 視角 · H 喇叭 · 1~4 喊話 · R 重置
         </div>
       </div>
 
@@ -180,6 +180,10 @@
           <div class="speed-num" id="hud-speed">0</div>
           <div class="speed-unit">KM/H · <span id="hud-gear">G1</span> · <span id="hud-plate">BADE-888</span></div>
           <div class="rpm-bar"><div id="rpm-fill"></div></div>
+          <div class="nitro-row">
+            <span class="nitro-label">NITRO (Shift)</span>
+            <div class="nitro-bar"><div id="nitro-fill"></div></div>
+          </div>
           <div style="font-size: 11px; color: #94a3b8;" id="hud-cam-label">視角：動態追尾 (C)</div>
         </div>
       </div>
@@ -192,6 +196,7 @@
         <button id="touch-right" class="touch-btn">▶</button>
       </div>
       <div class="touch-group">
+        <button id="touch-nitro" class="touch-btn" style="border-color: #38bdf8;">氮</button>
         <button id="touch-drift" class="touch-btn">甩</button>
         <button id="touch-brake" class="touch-btn">煞</button>
         <button id="touch-gas" class="touch-btn" style="border-color: #facc15;">油</button>

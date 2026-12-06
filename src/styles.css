@@ -399,6 +399,36 @@ select {
   transition: width 0.05s linear;
 }
 
+.nitro-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.nitro-label {
+  font-size: 10px;
+  font-weight: 900;
+  color: #38bdf8;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.nitro-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.16);
+  overflow: hidden;
+}
+
+#nitro-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #0284c7, #38bdf8, #a5f3fc);
+  transition: width 0.05s linear;
+}
+
 .quick-chat-bar {
   display: flex;
   gap: 6px;

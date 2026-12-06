@@ -108,7 +108,13 @@ export class SoundEngine {
     return this.muted;
   }
 
-  public updateEngine(rpm: number, throttle: number, isDrifting: boolean, active: boolean): void {
+  public updateEngine(
+    rpm: number,
+    throttle: number,
+    isDrifting: boolean,
+    active: boolean,
+    isNitro = false
+  ): void {
     if (!this.ctx || !this.oscPrimary || !this.oscHarmonic || !this.engineGain || !this.engineFilter || !this.screechGain) {
       return;
     }
@@ -139,19 +145,39 @@ export class SoundEngine {
       harmonicRatio = 1.75;
     }
 
+    if (isNitro) {
+      baseFreq *= 1.18;
+    }
+
     this.oscPrimary.frequency.setTargetAtTime(baseFreq, now, 0.04);
     this.oscHarmonic.frequency.setTargetAtTime(baseFreq * harmonicRatio, now, 0.04);
     this.engineFilter.frequency.setTargetAtTime(
-      380 + rpmNorm * 1900 + throttle * 650,
+      380 + rpmNorm * 1900 + throttle * 650 + (isNitro ? 900 : 0),
       now,
       0.05
     );
     this.engineGain.gain.setTargetAtTime(
-      (this.profile === 'ev' ? 0.14 : 0.22) + throttle * 0.14,
+      (this.profile === 'ev' ? 0.14 : 0.22) + throttle * 0.14 + (isNitro ? 0.08 : 0),
       now,
       0.05
     );
     this.screechGain.gain.setTargetAtTime(isDrifting ? 0.18 : 0, now, 0.06);
+  }
+
+  public playBackfirePop(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.09);
+    gain.gain.setValueAtTime(0.24, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.11);
   }
 
   public playHorn(): void {

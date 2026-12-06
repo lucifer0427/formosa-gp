@@ -37,6 +37,7 @@ import {
   type WeatherMode,
 } from './world/EnvironmentManager';
 import { buildBadeLandmarks } from './world/LandmarksBuilder';
+import { PostProcessingPipeline } from './world/PostProcessing';
 import { buildBadeRoadsAndTerrain } from './world/RoadBuilder';
 import { buildTaiwanStreetProps } from './world/StreetPropsBuilder';
 import { ParticleSystem } from './vfx/ParticleSystem';
@@ -54,6 +55,7 @@ class FormosaGpApp {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private env: EnvironmentManager;
+  private postProcessing: PostProcessingPipeline;
   private physics = new PhysicsWorld();
   private chaseCam: ChaseCamera;
   private input: InputManager;
@@ -116,20 +118,30 @@ class FormosaGpApp {
     });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(
-      58,
+      62,
       window.innerWidth / window.innerHeight,
       0.2,
-      1400
+      3600
     );
+
+    const gl = this.renderer.getContext();
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const gpuName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '') : '';
+    if (/swiftshader|llvmpipe|software/i.test(gpuName)) {
+      this.selectedQuality = 'low';
+    }
 
     this.env = new EnvironmentManager(this.scene, this.renderer);
     this.env.applyQuality(this.selectedQuality);
+    this.env.setSkylineVisible(false);
+    this.postProcessing = new PostProcessingPipeline(this.renderer, this.scene, this.camera);
+    this.postProcessing.setQuality(this.selectedQuality);
     this.chaseCam = new ChaseCamera(this.camera);
 
     this.scene.add(
@@ -212,9 +224,11 @@ class FormosaGpApp {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.postProcessing.setSize(window.innerWidth, window.innerHeight);
     });
 
     this.setupUI();
+    this.syncMenuButtons();
     this.setupGarageStage();
     this.exposeTestHook();
 
@@ -402,6 +416,7 @@ class FormosaGpApp {
         this.selectedQuality = btn.dataset.quality as QualityPreset;
         this.syncMenuButtons();
         this.env.applyQuality(this.selectedQuality);
+        this.postProcessing.setQuality(this.selectedQuality);
       });
     });
     document.querySelectorAll<HTMLButtonElement>('[data-collision]').forEach((btn) => {
@@ -514,6 +529,7 @@ class FormosaGpApp {
     this.input.bindTouchButton(document.getElementById('touch-gas'), 'throttle');
     this.input.bindTouchButton(document.getElementById('touch-brake'), 'brake');
     this.input.bindTouchButton(document.getElementById('touch-drift'), 'handbrake');
+    this.input.bindTouchButton(document.getElementById('touch-nitro'), 'nitro');
   }
 
   private syncMenuButtons(): void {
@@ -604,7 +620,7 @@ class FormosaGpApp {
       paintColor: this.selectedPaint,
       plateText: this.selectedPlate,
       streetLegendKit: this.streetLegendKit,
-      withSpotlights: true,
+      withSpotlights: this.selectedQuality !== 'low',
     });
     this.scene.add(playerModel.root);
 
@@ -650,6 +666,7 @@ class FormosaGpApp {
     this.inMenu = false;
     this.garageGroup.visible = false;
     this.worldGroup.visible = true;
+    this.env.setSkylineVisible(true);
     document.getElementById('menu-overlay')?.classList.add('hidden');
     document.getElementById('hud-overlay')?.classList.remove('hidden');
     document.getElementById('finish-modal')?.classList.add('hidden');
@@ -672,6 +689,7 @@ class FormosaGpApp {
     this.inMenu = true;
     this.garageGroup.visible = true;
     this.worldGroup.visible = false;
+    this.env.setSkylineVisible(false);
     this.aiManager.clear();
     this.trafficManager.clear();
     if (this.playerController) {
@@ -779,11 +797,18 @@ class FormosaGpApp {
     }
 
     if (this.inMenu) {
-      // Smooth 3D rotating garage camera
-      const angle = now * 0.00045;
-      this.camera.position.set(Math.sin(angle) * 6.8, 2.35, Math.cos(angle) * 6.8);
-      this.camera.lookAt(0, 0.85, 0);
-      this.renderer.render(this.scene, this.camera);
+      // Smooth 3D rotating showroom camera around sculpted car
+      const angle = 0.68 + now * 0.00035;
+      this.camera.fov = 48;
+      this.camera.updateProjectionMatrix();
+      this.camera.position.set(Math.sin(angle) * 5.8, 1.85, Math.cos(angle) * 5.8);
+      this.camera.lookAt(0, 0.72, 0);
+      this.postProcessing.render({
+        speedKmh: 0,
+        nitroActive: false,
+        weather: this.selectedWeather,
+        elapsedSec: now * 0.001,
+      });
       return;
     }
 
@@ -798,6 +823,10 @@ class FormosaGpApp {
     const telemetry = this.playerController.update(dt, inputState, allowDrive);
     this.physics.step(dt);
     this.lastTelemetry = telemetry;
+
+    if (telemetry.justShifted && allowDrive) {
+      this.sound.playBackfirePop();
+    }
 
     // 2. Update race state, checkpoints & countdown
     const raceEvt = this.race.update(
@@ -855,7 +884,7 @@ class FormosaGpApp {
       const gSample = this.race.getGhostSample(this.race.state.currentLapMs);
       if (gSample) {
         this.ghostModel.root.visible = true;
-        this.ghostModel.root.position.set(gSample.x, 0.05, gSample.z);
+        this.ghostModel.root.position.set(gSample.x, 0.03, gSample.z);
         this.ghostModel.root.rotation.y = gSample.headingRad;
       } else {
         this.ghostModel.root.visible = false;
@@ -896,22 +925,27 @@ class FormosaGpApp {
       dt,
       telemetry.position,
       telemetry.quaternion,
+      telemetry.headingRad,
       telemetry.isDrifting,
+      telemetry.braking,
       this.selectedWeather === 'rain',
-      telemetry.speedKmh
+      telemetry.speedKmh,
+      this.selectedWeather === 'night' || telemetry.isNitro
     );
     this.particles.update(dt);
     this.sound.updateEngine(
       telemetry.rpm,
       inputState.throttle,
       telemetry.isDrifting,
-      allowDrive
+      allowDrive,
+      telemetry.isNitro
     );
     this.chaseCam.update(
       dt,
       telemetry.position,
       telemetry.quaternion,
-      telemetry.speedKmh
+      telemetry.speedKmh,
+      telemetry.isNitro
     );
     this.env.update(dt, telemetry.position);
 
@@ -933,6 +967,11 @@ class FormosaGpApp {
     if (rpmFill) {
       const pct = Math.min(100, Math.max(8, (telemetry.rpm / 8500) * 100));
       rpmFill.style.width = `${pct}%`;
+    }
+
+    const nitroFill = document.getElementById('nitro-fill');
+    if (nitroFill) {
+      nitroFill.style.width = `${Math.max(0, Math.min(100, telemetry.nitroFuel))}%`;
     }
 
     // Compute live race rank across AI + remote players
@@ -965,7 +1004,12 @@ class FormosaGpApp {
       minimapOthers
     );
 
-    this.renderer.render(this.scene, this.camera);
+    this.postProcessing.render({
+      speedKmh: telemetry.speedKmh,
+      nitroActive: telemetry.isNitro,
+      weather: this.selectedWeather,
+      elapsedSec: now * 0.001,
+    });
   };
 
   private exposeTestHook(): void {
@@ -978,6 +1022,8 @@ class FormosaGpApp {
         vehicleId: this.selectedVehicleId,
         plate: this.selectedPlate,
         speedKmh: this.lastTelemetry?.speedKmh ?? 0,
+        nitroFuel: this.lastTelemetry?.nitroFuel ?? 100,
+        buildingCount: this.currentMap?.buildings.length ?? 0,
         roomCode: this.mp.roomCode,
         peerCount: this.mp.getPeers().length,
         racePhase: this.race.state.phase,

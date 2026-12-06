@@ -25,8 +25,9 @@ test.describe('Formosa GP Bade Edition E2E Verification', () => {
     await expect(page.locator('#hud-overlay')).toBeVisible();
     await expect(page.locator('#hud-plate')).toHaveText('BADE-999');
 
-    // Hold throttle (W) and poll until Rapier3D accelerates car past 15 km/h
+    // Hold throttle (W) + Nitro (ShiftLeft) and poll until Rapier3D accelerates car past 15 km/h
     await page.keyboard.down('KeyW');
+    await page.keyboard.down('ShiftLeft');
     await expect
       .poll(
         async () =>
@@ -41,14 +42,28 @@ test.describe('Formosa GP Bade Edition E2E Verification', () => {
         { timeout: 12_000 }
       )
       .toBeGreaterThan(15);
+    await page.keyboard.up('ShiftLeft');
     await page.keyboard.up('KeyW');
 
     const state = await page.evaluate(() => {
-      return (window as unknown as { __FORMOSA_GP__: { getState: () => { speedKmh: number; inMenu: boolean } } }).__FORMOSA_GP__.getState();
+      return (
+        window as unknown as {
+          __FORMOSA_GP__: {
+            getState: () => {
+              speedKmh: number;
+              inMenu: boolean;
+              buildingCount: number;
+              nitroFuel: number;
+            };
+          };
+        }
+      ).__FORMOSA_GP__.getState();
     });
 
     expect(state.inMenu).toBe(false);
     expect(state.speedKmh).toBeGreaterThan(15);
+    expect(state.buildingCount).toBeGreaterThanOrEqual(200);
+    expect(state.nitroFuel).toBeLessThan(100);
     expect(errors).toEqual([]);
   });
 

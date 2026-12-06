@@ -16,6 +16,7 @@ export class InputManager {
     throttle: false,
     brake: false,
     handbrake: false,
+    nitro: false,
   };
 
   constructor(private callbacks: ActionCallbacks) {
@@ -89,6 +90,10 @@ export class InputManager {
       steer -= 1;
     }
     let handbrake = this.keys.has('Space') || this.touchState.handbrake;
+    let nitro =
+      this.keys.has('ShiftLeft') ||
+      this.keys.has('ShiftRight') ||
+      this.touchState.nitro;
 
     // Poll standard Gamepad API (Xbox / PlayStation controllers)
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -101,10 +106,11 @@ export class InputManager {
       if (rt > 0.08) throttle = Math.max(throttle, rt);
       if (lt > 0.08) brake = Math.max(brake, lt);
       if (pad.buttons[0]?.pressed || pad.buttons[1]?.pressed) handbrake = true;
+      if (pad.buttons[2]?.pressed || pad.buttons[3]?.pressed) nitro = true;
     }
 
     const reset = this.resetPending;
     this.resetPending = false;
-    return { throttle, brake, steer, handbrake, reset };
+    return { throttle, brake, steer, handbrake, nitro, reset };
   }
 }

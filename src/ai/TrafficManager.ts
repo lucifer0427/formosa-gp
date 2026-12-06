@@ -78,20 +78,43 @@ export class TrafficManager {
 
   private buildScooterMesh(colorHex: number): THREE.Group {
     const g = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.4 });
-    const scooterBody = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.65, 1.65), mat);
-    scooterBody.position.y = 0.5;
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.75 });
+    const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.25 });
+
+    const wheelGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.14, 12);
+    wheelGeo.rotateZ(Math.PI / 2);
+    for (const wz of [0.58, -0.58]) {
+      const w = new THREE.Mesh(wheelGeo, darkMat);
+      w.position.set(0, 0.22, wz);
+      g.add(w);
+    }
+
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.32, 1.35), mat);
+    deck.position.set(0, 0.48, -0.05);
+    const shield = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.62, 0.28), mat);
+    shield.position.set(0, 0.72, 0.52);
+    shield.rotation.x = -0.18;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.65), darkMat);
+    seat.position.set(0, 0.71, -0.22);
+    const handlebar = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.08, 0.1), darkMat);
+    handlebar.position.set(0, 1.05, 0.46);
+    const tail = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.1, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 1.8 })
+    );
+    tail.position.set(0, 0.68, -0.74);
+
     const rider = new THREE.Mesh(
-      new THREE.BoxGeometry(0.45, 0.78, 0.4),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 })
+      new THREE.BoxGeometry(0.42, 0.68, 0.36),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 })
     );
-    rider.position.set(0, 1.15, -0.15);
+    rider.position.set(0, 1.08, -0.18);
     const helmet = new THREE.Mesh(
-      new THREE.SphereGeometry(0.18, 8, 8),
-      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 })
+      new THREE.SphereGeometry(0.16, 10, 10),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25 })
     );
-    helmet.position.set(0, 1.65, -0.1);
-    g.add(scooterBody, rider, helmet);
+    helmet.position.set(0, 1.54, -0.12);
+    g.add(deck, shield, seat, handlebar, tail, rider, helmet);
     return g;
   }
 

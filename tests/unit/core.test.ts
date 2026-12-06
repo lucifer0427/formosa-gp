@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { formatLapTime, RaceManager } from '../../src/game/RaceManager';
 import { SpeedCameraSystem } from '../../src/game/SpeedCameraSystem';
@@ -14,7 +16,7 @@ import {
 } from '../../src/net/MultiplayerManager';
 import { interpolatePeerTransform } from '../../src/net/RemoteVehicle';
 import { buildSouvenirCardSummary } from '../../src/ui/ShareCardGenerator';
-import { computeEngineRpmAndGear } from '../../src/vehicle/VehicleController';
+import { computeEngineRpmAndGear, stepNitroState } from '../../src/vehicle/VehicleController';
 import { sanitizeLicensePlate } from '../../src/vehicle/LicensePlateTexture';
 
 describe('Bade District Map Projection & Road Scaling', () => {
@@ -155,5 +157,27 @@ describe('Speed Camera, Engine Telemetry, Plate & Multiplayer Serialization', ()
     );
     expect(interp.x).toBeCloseTo(5, 2);
     expect(interp.z).toBeCloseTo(10, 2);
+  });
+
+  it('activates Nitro boost cleanly and recharges faster while drifting', () => {
+    const boost = stepNitroState(80, true, 1.0, false, 0.5);
+    expect(boost.active).toBe(true);
+    expect(boost.accelMultiplier).toBeGreaterThan(1.3);
+    expect(boost.topSpeedBonusKmh).toBeGreaterThan(20);
+    expect(boost.nextFuel).toBeLessThan(80);
+
+    const driftCharge = stepNitroState(40, false, 1.0, true, 0.5);
+    const normalCharge = stepNitroState(40, false, 1.0, false, 0.5);
+    expect(driftCharge.nextFuel).toBeGreaterThan(normalCharge.nextFuel);
+  });
+
+  it('bakes dense Taiwanese streetwalls (>= 200 buildings) in both Bade District maps', () => {
+    for (const file of ['danan-guangfeng.json', 'bade-pond.json']) {
+      const fullPath = path.resolve(process.cwd(), 'public/maps', file);
+      const map = JSON.parse(fs.readFileSync(fullPath, 'utf-8')) as {
+        buildings: unknown[];
+      };
+      expect(map.buildings.length).toBeGreaterThanOrEqual(200);
+    }
   });
 });

@@ -252,13 +252,15 @@ function generateProceduralBadeBuildings(
   roads: RoadSegment[],
   waters: WaterPolygon[],
   parks: ParkPolygon[],
+  landmarks: LandmarkSpec[],
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
   seed: number,
   targetCount: number
 ): BuildingFootprint[] {
   const rng = seededRandom(seed);
   const result: BuildingFootprint[] = [];
-  const styles: BuildingStyle[] = ['arcade', 'residential', 'commercial', 'arcade'];
+  const placedCenters: Array<{ x: number; z: number; r: number }> = [];
+  const frontStyles: BuildingStyle[] = ['arcade', 'arcade', 'residential', 'commercial'];
 
   const isInsidePoly = (pt: Point2D, poly: Point2D[]): boolean => {
     let inside = false;
@@ -275,65 +277,141 @@ function generateProceduralBadeBuildings(
     return inside;
   };
 
-  // Place buildings neatly along both sides of roads first for authentic street walls
+  const tryPlace = (
+    cx: number,
+    cz: number,
+    ux: number,
+    uz: number,
+    nx: number,
+    nz: number,
+    w: number,
+    d: number,
+    style: BuildingStyle,
+    height: number
+  ): void => {
+    if (result.length >= targetCount) return;
+    if (
+      cx < bounds.minX + 12 ||
+      cx > bounds.maxX - 12 ||
+      cz < bounds.minZ + 12 ||
+      cz > bounds.maxZ - 12
+    ) {
+      return;
+    }
+
+    const radius = Math.hypot(w * 0.48, d * 0.48);
+    // Avoid overlapping already placed buildings
+    for (const prev of placedCenters) {
+      if (Math.hypot(cx - prev.x, cz - prev.z) < (radius + prev.r) * 0.78) {
+        return;
+      }
+    }
+    // Avoid overlapping custom landmarks
+    for (const lm of landmarks) {
+      const lmRadius = Math.hypot(lm.scaleX * 0.52, lm.scaleZ * 0.52) + radius * 0.5;
+      if (Math.hypot(cx - lm.x, cz - lm.z) < lmRadius) {
+        return;
+      }
+    }
+
+    const hw = w * 0.5;
+    const hd = d * 0.5;
+    const poly: Point2D[] = [
+      { x: Number((cx - ux * hw - nx * hd).toFixed(2)), z: Number((cz - uz * hw - nz * hd).toFixed(2)) },
+      { x: Number((cx + ux * hw - nx * hd).toFixed(2)), z: Number((cz + uz * hw - nz * hd).toFixed(2)) },
+      { x: Number((cx + ux * hw + nx * hd).toFixed(2)), z: Number((cz + uz * hw + nz * hd).toFixed(2)) },
+      { x: Number((cx - ux * hw + nx * hd).toFixed(2)), z: Number((cz - uz * hw + nz * hd).toFixed(2)) },
+    ];
+
+    const center = { x: cx, z: cz };
+    if (waters.some((wt) => isInsidePoly(center, wt.polygon))) return;
+    if (parks.some((pk) => isInsidePoly(center, pk.polygon))) return;
+    if (isNearAnyRoad(poly, roads, 2.7)) return;
+
+    placedCenters.push({ x: cx, z: cz, r: radius });
+    result.push({
+      id: `bade-bldg-${seed}-${result.length}`,
+      height: Number(height.toFixed(1)),
+      style,
+      polygon: poly,
+    });
+  };
+
+  // Pass 1: Continuous Taiwanese arcade & shophouse streetwalls along both sides of sidewalks
   for (const road of roads) {
-    for (let i = 0; i < road.points.length - 1; i += 2) {
+    for (let i = 0; i < road.points.length - 1; i++) {
       if (result.length >= targetCount) break;
       const a = road.points[i];
       const b = road.points[i + 1];
       const segLen = Math.hypot(b.x - a.x, b.z - a.z);
-      if (segLen < 12) continue;
+      if (segLen < 2) continue;
       const ux = (b.x - a.x) / segLen;
       const uz = (b.z - a.z) / segLen;
       const nx = -uz;
       const nz = ux;
 
-      for (const side of [-1, 1]) {
+      const steps = Math.max(1, Math.round(segLen / 16));
+      for (let s = 0; s < steps; s++) {
         if (result.length >= targetCount) break;
-        if (rng() < 0.25) continue;
-        const w = 12 + rng() * 14;
-        const d = 10 + rng() * 12;
-        const offset = road.width * 0.5 + d * 0.5 + 5.5 + rng() * 4;
-        const cx = (a.x + b.x) * 0.5 + nx * side * offset;
-        const cz = (a.z + b.z) * 0.5 + nz * side * offset;
+        const t = (s + 0.5) / steps;
+        const px = a.x + (b.x - a.x) * t;
+        const pz = a.z + (b.z - a.z) * t;
 
-        if (
-          cx < bounds.minX + 15 ||
-          cx > bounds.maxX - 15 ||
-          cz < bounds.minZ + 15 ||
-          cz > bounds.maxZ - 15
-        ) {
-          continue;
+        for (const side of [-1, 1]) {
+          if (rng() < 0.08) continue; // Rare alley gap
+          const w = 11 + rng() * 5.5;
+          const d = 10 + rng() * 6;
+          // Sit cleanly behind the 3.2m raised sidewalk
+          const offset = road.width * 0.5 + 4.0 + d * 0.5 + rng() * 1.6;
+          const cx = px + nx * side * offset;
+          const cz = pz + nz * side * offset;
+
+          const style = frontStyles[Math.floor(rng() * frontStyles.length)];
+          const height =
+            style === 'commercial'
+              ? 18 + rng() * 16
+              : style === 'arcade'
+              ? 10.5 + rng() * 7.5
+              : 9 + rng() * 9;
+
+          tryPlace(cx, cz, ux, uz, nx, nz, w, d, style, height);
         }
+      }
+    }
+  }
 
-        const hw = w * 0.5;
-        const hd = d * 0.5;
-        const poly: Point2D[] = [
-          { x: Number((cx - ux * hw - nx * hd).toFixed(2)), z: Number((cz - uz * hw - nz * hd).toFixed(2)) },
-          { x: Number((cx + ux * hw - nx * hd).toFixed(2)), z: Number((cz + uz * hw - nz * hd).toFixed(2)) },
-          { x: Number((cx + ux * hw + nx * hd).toFixed(2)), z: Number((cz + uz * hw + nz * hd).toFixed(2)) },
-          { x: Number((cx - ux * hw + nx * hd).toFixed(2)), z: Number((cz - uz * hw + nz * hd).toFixed(2)) },
-        ];
+  // Pass 2: Second-row high-rise residential & commercial urban blocks behind streetwalls
+  for (const road of roads) {
+    for (let i = 0; i < road.points.length - 1; i++) {
+      if (result.length >= targetCount) break;
+      const a = road.points[i];
+      const b = road.points[i + 1];
+      const segLen = Math.hypot(b.x - a.x, b.z - a.z);
+      if (segLen < 4) continue;
+      const ux = (b.x - a.x) / segLen;
+      const uz = (b.z - a.z) / segLen;
+      const nx = -uz;
+      const nz = ux;
 
-        const center = { x: cx, z: cz };
-        if (waters.some((wt) => isInsidePoly(center, wt.polygon))) continue;
-        if (parks.some((pk) => isInsidePoly(center, pk.polygon))) continue;
-        if (isNearAnyRoad(poly, roads, 3.2)) continue;
+      const steps = Math.max(1, Math.round(segLen / 28));
+      for (let s = 0; s < steps; s++) {
+        if (result.length >= targetCount) break;
+        const t = (s + 0.5) / steps;
+        const px = a.x + (b.x - a.x) * t;
+        const pz = a.z + (b.z - a.z) * t;
 
-        const style = styles[Math.floor(rng() * styles.length)];
-        const height =
-          style === 'commercial'
-            ? 20 + rng() * 22
-            : style === 'arcade'
-            ? 11 + rng() * 11
-            : 8 + rng() * 14;
+        for (const side of [-1, 1]) {
+          if (rng() < 0.25) continue;
+          const w = 16 + rng() * 12;
+          const d = 14 + rng() * 10;
+          const offset = road.width * 0.5 + 22 + d * 0.5 + rng() * 10;
+          const cx = px + nx * side * offset;
+          const cz = pz + nz * side * offset;
 
-        result.push({
-          id: `bade-bldg-${seed}-${result.length}`,
-          height: Number(height.toFixed(1)),
-          style,
-          polygon: poly,
-        });
+          const style: BuildingStyle = rng() < 0.45 ? 'commercial' : 'residential';
+          const height = 22 + rng() * 24;
+          tryPlace(cx, cz, ux, uz, nx, nz, w, d, style, height);
+        }
       }
     }
   }
@@ -523,14 +601,15 @@ async function buildDananGuangfengMap(): Promise<BadeMapData> {
     console.log(`[OSM] danan-guangfeng loaded ${buildings.length} real OSM buildings`);
   }
   const bounds = { minX: -520, maxX: 420, minZ: -520, maxZ: 520 };
-  if (buildings.length < 70) {
+  if (buildings.length < 220) {
     const proc = generateProceduralBadeBuildings(
       circuitRoads,
       waters,
       parks,
+      landmarks,
       bounds,
       202601,
-      150
+      320
     );
     buildings = [...buildings, ...proc];
     console.log(`[OSM] danan-guangfeng supplemented to ${buildings.length} buildings`);
@@ -744,14 +823,15 @@ async function buildBadePondMap(): Promise<BadeMapData> {
     console.log(`[OSM] bade-pond loaded ${buildings.length} real OSM buildings`);
   }
   const bounds = { minX: -950, maxX: 1550, minZ: -1150, maxZ: 850 };
-  if (buildings.length < 70) {
+  if (buildings.length < 220) {
     const proc = generateProceduralBadeBuildings(
       circuitRoads,
       waters,
       parks,
+      landmarks,
       bounds,
       202602,
-      165
+      340
     );
     buildings = [...buildings, ...proc];
     console.log(`[OSM] bade-pond supplemented to ${buildings.length} buildings`);

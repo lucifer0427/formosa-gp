@@ -72,23 +72,54 @@ export class PhysicsWorld {
 
   private addBuildingCollider(b: BuildingFootprint): void {
     if (b.polygon.length < 3) return;
-    let minX = Infinity,
-      maxX = -Infinity,
-      minZ = Infinity,
-      maxZ = -Infinity;
+    let cx = 0;
+    let cz = 0;
     for (const p of b.polygon) {
-      if (p.x < minX) minX = p.x;
-      if (p.x > maxX) maxX = p.x;
-      if (p.z < minZ) minZ = p.z;
-      if (p.z > maxZ) maxZ = p.z;
+      cx += p.x;
+      cz += p.z;
     }
-    const hx = Math.max(1.5, (maxX - minX) * 0.48);
-    const hz = Math.max(1.5, (maxZ - minZ) * 0.48);
+    cx /= b.polygon.length;
+    cz /= b.polygon.length;
+
+    const e0 = b.polygon[0];
+    const e1 = b.polygon[1];
+    const dx = e1.x - e0.x;
+    const dz = e1.z - e0.z;
+    const edgeLen = Math.hypot(dx, dz) || 1;
+    const ux = dx / edgeLen;
+    const uz = dz / edgeLen;
+    const nx = -uz;
+    const nz = ux;
+
+    let minU = Infinity,
+      maxU = -Infinity,
+      minV = Infinity,
+      maxV = -Infinity;
+    for (const p of b.polygon) {
+      const rx = p.x - cx;
+      const rz = p.z - cz;
+      const u = rx * ux + rz * uz;
+      const v = rx * nx + rz * nz;
+      if (u < minU) minU = u;
+      if (u > maxU) maxU = u;
+      if (v < minV) minV = v;
+      if (v > maxV) maxV = v;
+    }
+
+    const hx = Math.max(1.5, (maxU - minU) * 0.48);
+    const hz = Math.max(1.5, (maxV - minV) * 0.48);
     const hy = Math.max(3, b.height * 0.5);
-    const rb = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+    const yaw = Math.atan2(-uz, ux);
+    const qy = Math.sin(yaw * 0.5);
+    const qw = Math.cos(yaw * 0.5);
+
+    const rb = this.world.createRigidBody(
+      RAPIER.RigidBodyDesc.fixed()
+        .setTranslation(cx, hy, cz)
+        .setRotation({ x: 0, y: qy, z: 0, w: qw })
+    );
     this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(hx, hy, hz)
-        .setTranslation((minX + maxX) * 0.5, hy, (minZ + maxZ) * 0.5)
         .setFriction(0.25)
         .setRestitution(0.3),
       rb
