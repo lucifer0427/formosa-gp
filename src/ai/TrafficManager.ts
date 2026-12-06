@@ -1,0 +1,125 @@
+import * as THREE from 'three';
+import type { Point2D } from '../map/types';
+
+interface TrafficAgent {
+  mesh: THREE.Group;
+  pathIndex: number;
+  segmentT: number;
+  direction: 1 | -1;
+  laneOffset: number;
+  speedMs: number;
+  isScooter: boolean;
+}
+
+/**
+ * Toggleable "Bade Daily Traffic" for Free Roam mode:
+ * spawns original civilian sedans & iconic Taiwanese scooters cruising along Bade streets.
+ */
+export class TrafficManager {
+  public group = new THREE.Group();
+  private agents: TrafficAgent[] = [];
+  private path: Point2D[] = [];
+  private enabled = false;
+
+  public configure(circuitPath: Point2D[], enabled: boolean): void {
+    this.clear();
+    this.path = circuitPath;
+    this.enabled = enabled;
+    this.group.visible = enabled;
+    if (!enabled || circuitPath.length < 4) return;
+
+    const colors = [0xe2e8f0, 0x475569, 0x94a3b8, 0x1e293b, 0x2563eb, 0xfacc15];
+    const total = 14;
+    for (let i = 0; i < total; i++) {
+      const isScooter = i % 3 === 0;
+      const mesh = isScooter
+        ? this.buildScooterMesh(colors[i % colors.length])
+        : this.buildCivilianCarMesh(colors[i % colors.length]);
+      this.group.add(mesh);
+
+      const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
+      this.agents.push({
+        mesh,
+        pathIndex: Math.floor((i / total) * circuitPath.length),
+        segmentT: 0,
+        direction: dir,
+        laneOffset: dir * (isScooter ? 6.2 : 3.8),
+        speedMs: isScooter ? 11 + (i % 4) : 14 + (i % 5) * 1.4,
+        isScooter,
+      });
+    }
+  }
+
+  public setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    this.group.visible = enabled;
+  }
+
+  public clear(): void {
+    while (this.group.children.length > 0) {
+      this.group.remove(this.group.children[0]);
+    }
+    this.agents = [];
+  }
+
+  private buildCivilianCarMesh(colorHex: number): THREE.Group {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.4, metalness: 0.3 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.72, 4.1), mat);
+    body.position.y = 0.56;
+    const cabin = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 0.55, 2.0),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2 })
+    );
+    cabin.position.set(0, 1.12, -0.15);
+    g.add(body, cabin);
+    return g;
+  }
+
+  private buildScooterMesh(colorHex: number): THREE.Group {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.4 });
+    const scooterBody = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.65, 1.65), mat);
+    scooterBody.position.y = 0.5;
+    const rider = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 0.78, 0.4),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 })
+    );
+    rider.position.set(0, 1.15, -0.15);
+    const helmet = new THREE.Mesh(
+      new THREE.SphereGeometry(0.18, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 })
+    );
+    helmet.position.set(0, 1.65, -0.1);
+    g.add(scooterBody, rider, helmet);
+    return g;
+  }
+
+  public update(dt: number): void {
+    if (!this.enabled || this.path.length < 4) return;
+    const n = this.path.length;
+
+    for (const a of this.agents) {
+      const nextIdx = (a.pathIndex + a.direction + n) % n;
+      const p0 = this.path[a.pathIndex];
+      const p1 = this.path[nextIdx];
+      const dx = p1.x - p0.x;
+      const dz = p1.z - p0.z;
+      const len = Math.max(0.5, Math.hypot(dx, dz));
+
+      a.segmentT += (a.speedMs * dt) / len;
+      if (a.segmentT >= 1) {
+        a.segmentT -= 1;
+        a.pathIndex = nextIdx;
+      }
+
+      const nx = -dz / len;
+      const nz = dx / len;
+      const x = p0.x + dx * a.segmentT + nx * a.laneOffset;
+      const z = p0.z + dz * a.segmentT + nz * a.laneOffset;
+
+      a.mesh.position.set(x, 0.05, z);
+      a.mesh.rotation.y = Math.atan2(dx, dz);
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "name": "formosa-gp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Formosa GP: Taoyuan Bade District 3D Street Racing Game for GitHub Pages",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "fetch-maps": "tsx scripts/fetch-bade-osm.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.14.0",
+    "three": "^0.172.0",
+    "trystero": "^0.21.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.50.0",
+    "@types/three": "^0.172.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.11",
+    "vitest": "^3.0.4"
+  }
+}
