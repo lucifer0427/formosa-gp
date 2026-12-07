@@ -188,7 +188,13 @@ export class PostProcessingPipeline {
     u.uRain.value = params.weather === 'rain' ? 1.0 : 0.0;
     u.uTime.value = params.elapsedSec;
     u.uWarmth.value =
-      params.weather === 'sunset' ? 0.85 : params.weather === 'night' ? -0.75 : -0.25;
+      params.weather === 'sunset'
+        ? 0.85
+        : params.weather === 'day'
+        ? 0.22
+        : params.weather === 'night'
+        ? -0.75
+        : -0.25;
 
     this.composer.render();
   }

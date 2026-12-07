@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 
-export type WeatherMode = 'sunset' | 'night' | 'rain';
+export type WeatherMode = 'day' | 'sunset' | 'night' | 'rain';
 export type QualityPreset = 'high' | 'medium' | 'low';
 
 export class EnvironmentManager {
@@ -13,29 +13,22 @@ export class EnvironmentManager {
   private sky: Sky;
   private nightDome: THREE.Mesh;
   private skylineRing: THREE.InstancedMesh;
-  private envTarget: THREE.WebGLRenderTarget;
+  private envTarget: THREE.WebGLRenderTarget | null = null;
 
   private rainLines: THREE.LineSegments | null = null;
   private rainPositions: Float32Array | null = null;
   private currentWeather: WeatherMode = 'sunset';
 
   constructor(private scene: THREE.Scene, private renderer: THREE.WebGLRenderer) {
-    // 1. Bake RoomEnvironment IBL so car clearcoat paint, glass, rims & wet asphalt reflect richly
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    pmrem.compileEquirectangularShader();
-    const roomEnv = new RoomEnvironment();
-    this.envTarget = pmrem.fromScene(roomEnv, 0.04);
-    this.scene.environment = this.envTarget.texture;
+    // 1. Default IBL intensity (lazy-compiled only on medium/high quality presets)
     this.scene.environmentIntensity = 0.85;
-    roomEnv.dispose();
-    pmrem.dispose();
 
-    // 2. Physical Preetham Atmospheric Sky (used for Sunset & Rain)
+    // 2. Physical Preetham Atmospheric Sky (used for Sunset)
     this.sky = new Sky();
     this.sky.scale.setScalar(4500);
     this.scene.add(this.sky);
 
-    // 3. Starry Taoyuan Night Gradient Sky Dome
+    // 3. Multi-mode Sky Dome (Daytime Clouds / Starry Night / Rainy Overcast)
     this.nightDome = this.createNightSkyDome();
     this.nightDome.visible = false;
     this.scene.add(this.nightDome);
@@ -62,6 +55,18 @@ export class EnvironmentManager {
 
     this.scene.add(this.hemiLight, this.ambientLight, this.sunLight);
     this.initRainSystem();
+  }
+
+  private ensureEnvironmentMap(): THREE.Texture {
+    if (!this.envTarget) {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      pmrem.compileEquirectangularShader();
+      const roomEnv = new RoomEnvironment();
+      this.envTarget = pmrem.fromScene(roomEnv, 0.04);
+      roomEnv.dispose();
+      pmrem.dispose();
+    }
+    return this.envTarget.texture;
   }
 
   private createNightSkyDome(): THREE.Mesh {
@@ -99,6 +104,10 @@ export class EnvironmentManager {
             if (s > 0.9965 && h > 0.18) {
               col += vec3(0.85, 0.9, 1.0) * smoothstep(0.18, 0.5, h);
             }
+          } else if (uStars < -0.5) {
+            float cloud = 0.5 + 0.5 * sin(dir.x * 7.5 + dir.z * 5.2) * cos(dir.z * 9.0 - dir.x * 4.5);
+            float wisps = smoothstep(0.55, 0.92, cloud) * smoothstep(0.06, 0.45, h);
+            col = mix(col, vec3(0.92, 0.96, 1.0), wisps * 0.28);
           } else {
             float cloud = sin(dir.x * 9.0 + dir.z * 6.0) * cos(dir.z * 11.0 - dir.x * 5.0);
             col += vec3(0.035, 0.04, 0.05) * cloud * smoothstep(0.05, 0.55, h);
@@ -170,21 +179,22 @@ export class EnvironmentManager {
   }
 
   public applyQuality(preset: QualityPreset): void {
+    this.skylineRing.visible = preset !== 'low';
     if (preset === 'high') {
-      this.scene.environment = this.envTarget.texture;
+      this.scene.environment = this.ensureEnvironmentMap();
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       this.renderer.shadowMap.enabled = true;
       this.sunLight.castShadow = true;
       this.sunLight.shadow.mapSize.set(2048, 2048);
     } else if (preset === 'medium') {
-      this.scene.environment = this.envTarget.texture;
+      this.scene.environment = this.ensureEnvironmentMap();
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
       this.renderer.shadowMap.enabled = true;
       this.sunLight.castShadow = true;
       this.sunLight.shadow.mapSize.set(1024, 1024);
     } else {
       this.scene.environment = null;
-      this.renderer.setPixelRatio(1);
+      this.renderer.setPixelRatio(0.75);
       this.renderer.shadowMap.enabled = false;
       this.sunLight.castShadow = false;
     }
@@ -217,7 +227,32 @@ export class EnvironmentManager {
     const skylineMat = this.skylineRing.material as THREE.MeshStandardMaterial;
     const domeMat = this.nightDome.material as THREE.ShaderMaterial;
 
-    if (mode === 'sunset') {
+    if (mode === 'day') {
+      this.sky.visible = true;
+      this.nightDome.visible = false;
+      this.configurePhysicalSky(36.0, 145, 2.4, 1.45);
+      this.scene.background = null;
+      this.scene.fog = new THREE.FogExp2(0xc7dcf2, 0.00055);
+      this.scene.environmentIntensity = 0.95;
+
+      this.sunLight.color.setHex(0xfffbeb);
+      this.sunLight.intensity = 2.45;
+      this.hemiLight.color.setHex(0xe0f2fe);
+      this.hemiLight.groundColor.setHex(0x475569);
+      this.hemiLight.intensity = 0.88;
+      skylineMat.color.setHex(0x64748b);
+
+      if (targets.roadMaterial) {
+        targets.roadMaterial.roughness = 0.78;
+        targets.roadMaterial.metalness = 0.05;
+        targets.roadMaterial.envMapIntensity = 0.65;
+      }
+      if (targets.lampBulbMaterial) targets.lampBulbMaterial.emissiveIntensity = 0.08;
+      targets.windowMaterials?.forEach((m) => (m.emissiveIntensity = 0.05));
+      targets.signMaterials?.forEach((m) => (m.emissiveIntensity = 0.12));
+      targets.landmarkEmissives?.forEach((m) => (m.emissiveIntensity = 0.2));
+      if (this.rainLines) this.rainLines.visible = false;
+    } else if (mode === 'sunset') {
       this.sky.visible = true;
       this.nightDome.visible = false;
       this.configurePhysicalSky(4.2, 340, 8.5, 3.2);
@@ -307,7 +342,9 @@ export class EnvironmentManager {
     this.sunLight.target.updateMatrixWorld();
     this.nightDome.position.copy(focusPos);
 
-    if (this.currentWeather === 'sunset') {
+    if (this.currentWeather === 'day') {
+      this.sunLight.position.set(focusPos.x + 110, 145, focusPos.z + 90);
+    } else if (this.currentWeather === 'sunset') {
       this.sunLight.position.set(focusPos.x - 130, 65, focusPos.z - 110);
     } else if (this.currentWeather === 'night') {
       this.sunLight.position.set(focusPos.x - 80, 110, focusPos.z - 80);

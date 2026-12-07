@@ -64,10 +64,8 @@ export class PhysicsWorld {
       );
     }
 
-    // In closed circuit mode, add soft outer safety barriers along the circuit edges
-    if (closedCircuitMode) {
-      this.addCircuitBarriers(map);
-    }
+    // Keep players safely on Bade streets in both closed-circuit and free-roam modes
+    this.addCircuitBarriers(map, closedCircuitMode ? 3.2 : 4.2);
   }
 
   private addBuildingCollider(b: BuildingFootprint): void {
@@ -126,11 +124,11 @@ export class PhysicsWorld {
     );
   }
 
-  private addCircuitBarriers(map: BadeMapData): void {
+  private addCircuitBarriers(map: BadeMapData, extraMargin = 3.2): void {
     const path = map.circuitPath;
     if (path.length < 4) return;
     const roadWidth = map.roads[0]?.width ?? 18;
-    const halfOffset = roadWidth * 0.5 + 3.2;
+    const halfOffset = roadWidth * 0.5 + extraMargin;
 
     for (let i = 0; i < path.length; i++) {
       const a = path[i];

@@ -2,225 +2,470 @@
 <html lang="zh-Hant">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <title>Formosa GP · 桃園市八德區 3D 擬真街道賽車</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>FORMOSA GP v3.0 · 八德狂飆 BADE RUSH</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
-    <canvas id="game-canvas" aria-label="Formosa GP 3D Racing Viewport"></canvas>
-    <div id="camera-flash"></div>
-    <div id="toast-stack" aria-live="polite"></div>
-    <div id="countdown-banner" class="hidden">3</div>
+    <canvas id="game-canvas"></canvas>
 
-    <!-- Main Menu, 3D Garage & Multiplayer Lobby -->
-    <div id="menu-overlay">
-      <!-- Left Panel: Track, Mode, Weather, Quality -->
-      <aside class="panel">
-        <div class="brand-header">
-          <h1>FORMOSA GP</h1>
-          <p>桃園市八德區 3D 擬真街道賽車 · 支援 WebRTC 多人連線</p>
+    <!-- Red Light Speed-Camera Flash Overlay -->
+    <div id="camera-flash-overlay" class="camera-flash hidden"></div>
+
+    <!-- Floating Quick-Chat Toast Banner -->
+    <div id="toast-banner" class="toast-banner hidden"></div>
+
+    <!-- V3.0 Fullscreen Live-3D Launch Splash -->
+    <div id="br-splash" class="br-splash">
+      <div class="br-splash-vignette"></div>
+      <div class="br-splash-card">
+        <div class="br-brand-row">
+          <span class="br-chip br-chip-accent">TAIWAN · TAOYUAN BADE</span>
+          <span class="br-chip">FORMOSA GP v3.0</span>
+          <span id="splash-wallet-badge" class="br-chip br-chip-gold">NT$ 3,000 · 護照 0/6</span>
         </div>
+        <h1 class="br-hero-title">八德狂飆 <span>BADE RUSH</span></h1>
+        <p class="br-hero-sub">
+          全區真實桃園八德街廓實景 · 介壽路 × 廣豐 × 興豐 × 埤塘環道。閃大燈挑釁街頭對手、躲避路守區間測速與黑白警車追緝、集滿八德六大地標護照！
+        </p>
 
-        <div>
-          <div class="section-label">1. 選擇八德實景賽道</div>
-          <div class="btn-grid">
-            <button class="pill-btn active" data-track="danan-guangfeng">大湳廣豐都會圈</button>
-            <button class="pill-btn" data-track="bade-pond">八德埤塘重劃區</button>
-          </div>
-        </div>
-
-        <div>
-          <div class="section-label">2. 遊戲模式</div>
-          <div class="btn-grid-3">
-            <button class="pill-btn active" data-mode="race">AI 大獎賽</button>
-            <button class="pill-btn" data-mode="time-attack">單圈計時</button>
-            <button class="pill-btn" data-mode="free-roam">自由漫遊</button>
-          </div>
-        </div>
-
-        <div>
-          <div class="section-label">3. 動態時段與天候</div>
-          <div class="btn-grid-3">
-            <button class="pill-btn active" data-weather="sunset">桃園夕陽</button>
-            <button class="pill-btn" data-weather="night">八德夜賽</button>
-            <button class="pill-btn" data-weather="rain">雨天濕地</button>
-          </div>
-        </div>
-
-        <div>
-          <div class="section-label">4. 畫質與漫遊設定</div>
-          <div class="btn-grid-3">
-            <button class="pill-btn active" data-quality="high">高畫質</button>
-            <button class="pill-btn" data-quality="medium">中畫質</button>
-            <button class="pill-btn" data-quality="low">流暢</button>
-          </div>
-          <div style="margin-top: 8px; display: flex; justify-content: space-between; align-items: center; font-size: 12px;">
-            <label for="traffic-toggle">自由漫遊開啟「八德日常交通」</label>
-            <input id="traffic-toggle" type="checkbox" checked />
-          </div>
-        </div>
-
-        <!-- Multiplayer Room Lobby -->
-        <div style="border-top: 1px solid rgba(148,163,184,0.2); padding-top: 10px;">
-          <div class="section-label">5. 多人連線房間（WebRTC P2P 免後端）</div>
-          <div class="input-row" style="margin-bottom: 6px;">
-            <input id="nickname-input" class="text-input" maxlength="12" value="八德車手" placeholder="玩家暱稱" />
-          </div>
-          <div class="input-row" style="margin-bottom: 6px;">
-            <input id="room-code-input" class="text-input" maxlength="8" placeholder="輸入 6 碼房號" />
-            <button id="btn-join-room" class="pill-btn" style="white-space: nowrap;">加入</button>
-          </div>
-          <div class="btn-grid">
-            <button id="btn-create-room" class="pill-btn">建立房間</button>
-            <button id="btn-copy-invite" class="pill-btn">複製邀請連結</button>
-          </div>
-          <div class="btn-grid" style="margin-top: 6px;">
-            <button class="pill-btn active" data-collision="ghost">透明防撞</button>
-            <button class="pill-btn" data-collision="elastic">輕量碰撞</button>
-          </div>
-          <div id="mp-status" style="margin-top: 6px; font-size: 12px; color: #7dd3fc;">
-            狀態：單機離線（可隨時建房邀友）
-          </div>
-          <div id="mp-peer-list" style="font-size: 11px; color: #cbd5e1; margin-top: 4px;"></div>
-        </div>
-
-        <button id="btn-start-game" class="primary-btn">開始奔馳八德街頭</button>
-      </aside>
-
-      <!-- Center 3D Rotating Garage Showcase -->
-      <div class="center-stage">
-        <div class="stage-badge">
-          WASD / 方向鍵駕駛 · Shift 氮氣加速 · Space 甩尾 · C 視角 · H 喇叭 · 1~4 喊話 · R 重置
-        </div>
-      </div>
-
-      <!-- Right Panel: 9 Original Taiwan-Street Vehicles Garage -->
-      <aside class="panel">
-        <div class="section-label">台灣街頭 9 大原創車庫（全解鎖）</div>
-        <div id="vehicle-list" class="vehicle-list"></div>
-
-        <div id="selected-car-info" style="font-size: 12px; color: #cbd5e1;"></div>
-        <div id="car-stats" class="stat-bars"></div>
-
-        <div id="street-kit-box" class="hidden">
-          <div class="section-label">彩蛋車外觀套件切換</div>
-          <div class="btn-grid">
-            <button class="pill-btn active" data-kit="taxi">八德小黃 Taxi</button>
-            <button class="pill-btn" data-kit="keitruck">爆改小貨卡</button>
-          </div>
-        </div>
-
-        <div>
-          <div class="section-label">烤漆顏色</div>
-          <div id="paint-row" class="paint-row"></div>
-        </div>
-
-        <div>
-          <div class="section-label">自訂台灣車牌（同步印上速度紀念卡）</div>
-          <input id="plate-input" class="text-input" maxlength="8" value="BADE-888" placeholder="例如 BADE-888" />
-        </div>
-
-        <div>
-          <div class="section-label">底盤調校：抓地 ↔ 甩尾</div>
-          <input id="drift-slider" type="range" min="0" max="100" value="45" style="width: 100%;" />
-        </div>
-      </aside>
-    </div>
-
-    <!-- In-Game Racing HUD -->
-    <div id="hud-overlay" class="hidden">
-      <div class="hud-top">
-        <div class="hud-card" style="display: flex; gap: 14px; align-items: center;">
-          <div>
-            <div style="font-size: 11px; color: #94a3b8;">圈數 / 順位</div>
-            <div style="font-size: 20px; font-weight: 900;">
-              <span id="hud-lap">1/2</span> · <span id="hud-pos">P1</span>
+        <div class="br-splash-quick-grid">
+          <div class="br-quick-group">
+            <span class="br-quick-label">八德路線</span>
+            <div class="br-quick-pills">
+              <button type="button" class="splash-track-btn active" data-track="danan-guangfeng">
+                大湳廣豐商圈
+              </button>
+              <button type="button" class="splash-track-btn" data-track="bade-pond">
+                興豐八德埤塘
+              </button>
             </div>
           </div>
-          <div>
-            <div style="font-size: 11px; color: #94a3b8;">單圈計時 / 最佳</div>
-            <div style="font-size: 18px; font-weight: 800; font-family: ui-monospace, monospace;">
-              <span id="hud-time">00:00.00</span>
-              <small id="hud-best" style="color: #facc15; margin-left: 6px;">--:--.--</small>
+          <div class="br-quick-group">
+            <span class="br-quick-label">時段天候</span>
+            <div class="br-quick-pills">
+              <button type="button" class="splash-weather-btn" data-weather="day">晴朗白天</button>
+              <button type="button" class="splash-weather-btn active" data-weather="sunset">夕陽黃昏</button>
+              <button type="button" class="splash-weather-btn" data-weather="night">霓虹夜晚</button>
+              <button type="button" class="splash-weather-btn" data-weather="rain">雨夜濕地</button>
             </div>
           </div>
-          <div>
-            <div style="font-size: 11px; color: #94a3b8;">甩尾積分</div>
-            <div id="hud-drift" style="font-size: 18px; font-weight: 900; color: #38bdf8;">0</div>
-          </div>
         </div>
 
-        <div style="display: flex; flex-direction: column; align-items: center; gap: 6px;">
-          <div id="hud-road" class="road-badge">介壽路一段</div>
-          <div id="hud-mp-badge" class="hidden" style="font-size: 12px; background: rgba(15,23,42,0.85); padding: 3px 10px; border-radius: 999px; border: 1px solid #38bdf8;">
-            房間連線中
-          </div>
-        </div>
-
-        <div class="hud-card" style="display: flex; gap: 8px; align-items: center;">
-          <span id="hud-fps" style="font-size: 12px; font-family: ui-monospace, monospace; color: #4ade80;">60 FPS</span>
-          <button id="btn-hud-weather" class="pill-btn">切換天候</button>
-          <button id="btn-hud-mute" class="pill-btn">音效：開</button>
-          <button id="btn-hud-souvenir" class="pill-btn">速度紀念卡</button>
-          <button id="btn-hud-menu" class="pill-btn">車庫選單</button>
-        </div>
-      </div>
-
-      <div class="hud-bottom">
-        <div>
-          <canvas id="minimap-canvas" width="184" height="184"></canvas>
-          <div class="quick-chat-bar">
-            <button class="pill-btn" data-chat="0">1 借過!</button>
-            <button class="pill-btn" data-chat="1">2 埤塘集合!</button>
-            <button class="pill-btn" data-chat="2">3 測速小心!</button>
-            <button class="pill-btn" id="btn-hud-horn">H 喇叭</button>
-          </div>
-        </div>
-
-        <div class="speedometer">
-          <div class="speed-num" id="hud-speed">0</div>
-          <div class="speed-unit">KM/H · <span id="hud-gear">G1</span> · <span id="hud-plate">BADE-888</span></div>
-          <div class="rpm-bar"><div id="rpm-fill"></div></div>
-          <div class="nitro-row">
-            <span class="nitro-label">NITRO (Shift)</span>
-            <div class="nitro-bar"><div id="nitro-fill"></div></div>
-          </div>
-          <div style="font-size: 11px; color: #94a3b8;" id="hud-cam-label">視角：動態追尾 (C)</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Mobile Landscape Touch Controls -->
-    <div id="touch-controls" class="hidden">
-      <div class="touch-group">
-        <button id="touch-left" class="touch-btn">◀</button>
-        <button id="touch-right" class="touch-btn">▶</button>
-      </div>
-      <div class="touch-group">
-        <button id="touch-nitro" class="touch-btn" style="border-color: #38bdf8;">氮</button>
-        <button id="touch-drift" class="touch-btn">甩</button>
-        <button id="touch-brake" class="touch-btn">煞</button>
-        <button id="touch-gas" class="touch-btn" style="border-color: #facc15;">油</button>
-      </div>
-    </div>
-
-    <!-- Race Finish & Souvenir Card Modal -->
-    <div id="finish-modal" class="hidden" role="dialog" aria-modal="true" aria-label="完賽結算">
-      <div class="finish-box">
-        <h2 style="margin: 0; color: #facc15;">完賽！FORMOSA GP 八德站</h2>
-        <div id="finish-summary" style="font-size: 15px; line-height: 1.7; color: #e2e8f0;"></div>
-        <div style="display: flex; gap: 10px;">
-          <button id="btn-download-souvenir" class="primary-btn" style="flex: 1;">
-            下載趣味速度紀念卡 PNG
+        <div class="br-splash-actions">
+          <button id="btn-splash-start" type="button" class="btn-primary br-start-cta">
+            出發 · START
           </button>
-          <button id="btn-finish-restart" class="pill-btn">再跑一場</button>
-          <button id="btn-finish-menu" class="pill-btn">回車庫</button>
+          <button id="btn-splash-resume" type="button" class="btn-secondary">
+            接續上次 · RESUME
+          </button>
+          <button id="btn-splash-garage" type="button" class="btn-ghost">
+            車庫與設定
+          </button>
+        </div>
+
+        <div class="br-key-legend">
+          <span><b>WASD/方向鍵</b> 駕駛</span>
+          <span><b>Shift</b> 氮氣</span>
+          <span><b>Space</b> 甩尾</span>
+          <span><b>H/Q</b> 閃大燈約戰</span>
+          <span><b>E</b> 地標打卡</span>
+          <span><b>C/V</b> 5視角/駕駛艙</span>
+          <span><b>B</b> 按住後視</span>
+          <span><b>Esc</b> 暫停總覽</span>
+        </div>
+        <div style="font-size:10.5px;color:#64748b;text-align:right">
+          地圖資料 © OpenStreetMap contributors (ODbL)
         </div>
       </div>
     </div>
 
-    <!-- Mandatory OpenStreetMap ODbL Attribution -->
-    <div id="osm-attribution">
-      Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors (ODbL) · 100% 原創無侵權車款與街景
+    <!-- In-Game Taipei-Rush Frosted HUD -->
+    <div id="hud-overlay" class="hud hidden">
+      <div class="hud-top">
+        <!-- Top Left: Real Bade Road Sign + Wallet + Controls -->
+        <div class="hud-top-left">
+          <div class="hud-road-pill">
+            <div id="hud-road-name" class="hud-road-name">介壽路一段</div>
+            <div class="hud-road-meta">
+              <span id="hud-mode-label" class="hud-tag">自由飆街</span>
+              <span id="hud-track-label" class="hud-tag hud-tag-muted">大湳廣豐</span>
+            </div>
+          </div>
+          <div class="hud-status-row">
+            <div id="hud-wallet" class="hud-wallet">NT$ 3,000</div>
+            <div id="hud-passport-pill" class="hud-subpill">護照 0/6</div>
+            <button id="btn-open-pause" type="button" class="hud-action-pill">☰ 總覽 Esc</button>
+            <button id="btn-hud-cam" type="button" class="hud-action-pill">視角 C</button>
+            <button id="btn-hud-weather" type="button" class="hud-action-pill">天候</button>
+          </div>
+        </div>
+
+        <!-- Top Center: Contextual Race / Duel / Police / Near-Miss Stack -->
+        <div class="hud-top-center">
+          <div id="race-countdown" class="countdown-banner hidden">3</div>
+
+          <div id="sp-duel-panel" class="sp-duel-panel hidden">
+            <div class="sp-duel-header">
+              <span id="duel-player-name" class="sp-driver">YOU</span>
+              <span id="duel-lead-badge" class="sp-lead">+0.0m</span>
+              <span id="duel-rival-name" class="sp-rival">大湳黑隼</span>
+            </div>
+            <div class="sp-bars">
+              <div class="sp-bar-track sp-bar-left">
+                <div id="duel-player-bar" class="sp-bar-fill sp-fill-player" style="width: 100%"></div>
+              </div>
+              <span class="sp-vs">SP</span>
+              <div class="sp-bar-track sp-bar-right">
+                <div id="duel-rival-bar" class="sp-bar-fill sp-fill-rival" style="width: 100%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="police-heat-panel" class="police-panel hidden">
+            <span class="police-strobe"></span>
+            <span id="police-heat-label" class="police-label">警車追緝 HEAT Lv.1</span>
+            <div class="police-bar-bg">
+              <div id="police-progress-bar" class="police-bar-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div id="near-miss-combo" class="combo-pill hidden">
+            NEAR MISS ×1 · +NT$ 120
+          </div>
+
+          <button id="rival-prompt" type="button" class="prompt-pill prompt-rival hidden">
+            前方對手 · 按 H / Q 閃大燈約戰
+          </button>
+
+          <button id="pitstop-prompt" type="button" class="prompt-pill prompt-pit hidden">
+            抵達八德補給站 · 按 E / 點擊打卡 +NT$ 2,000
+          </button>
+        </div>
+
+        <!-- Top Right: Road Warden Radar + Lap/Drift -->
+        <div class="hud-top-right">
+          <div id="road-warden-card" class="warden-card state-safe">
+            <div class="warden-head">
+              <span id="warden-led" class="warden-led"></span>
+              <span class="warden-title">路守測速</span>
+              <span id="warden-limit-circle" class="warden-limit">50</span>
+            </div>
+            <div id="warden-detail" class="warden-detail">巡航安全 · 無測速威脅</div>
+            <div id="warden-section-row" class="warden-section hidden">區間均速 0 / 限 50</div>
+          </div>
+
+          <div class="hud-lap-pill">
+            <span id="hud-lap-pos">巡航中</span>
+            <span class="hud-sep">·</span>
+            <span id="hud-lap-time">00:00.00</span>
+            <span class="hud-sep">·</span>
+            <span id="hud-drift-score">甩尾 0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Left: Circular Radar Minimap -->
+      <div class="hud-bottom-left">
+        <div class="minimap-wrap">
+          <canvas id="minimap-canvas" width="160" height="160"></canvas>
+          <span class="minimap-legend">綠點補給 · 紫星對手 · 警紅藍</span>
+        </div>
+      </div>
+
+      <!-- Bottom Right: Compact Digital Speedometer (auto-hidden inside 3D Cockpit mode) -->
+      <div id="hud-speedo" class="speedometer">
+        <div class="speedo-main">
+          <span id="hud-gear" class="gear-badge">N</span>
+          <div class="speed-stack">
+            <div id="hud-speed" class="speed-num">0</div>
+            <div class="speed-unit">KM/H</div>
+          </div>
+        </div>
+        <div class="hud-gauges">
+          <div class="rpm-bar-bg">
+            <div id="hud-rpm-fill" class="rpm-bar-fill"></div>
+          </div>
+          <div class="nitro-row">
+            <span class="nitro-label">N2O</span>
+            <div class="nitro-bar-bg">
+              <div id="hud-nitro-fill" class="nitro-bar-fill"></div>
+            </div>
+          </div>
+        </div>
+        <div id="hud-cam-badge" class="cam-badge">視角: 近距追尾</div>
+      </div>
+
+      <!-- Touch Controls for Mobile / iPad / iOS Landscape -->
+      <div id="touch-controls" class="touch-controls">
+        <div class="touch-left-group">
+          <div class="touch-left">
+            <button id="touch-left" type="button" class="touch-btn">◀</button>
+            <button id="touch-right" type="button" class="touch-btn">▶</button>
+          </div>
+          <button id="touch-lookback" type="button" class="touch-btn touch-lookback">後視</button>
+        </div>
+
+        <div class="touch-right">
+          <button id="touch-interact" type="button" class="touch-btn touch-interact hidden">打卡</button>
+          <button id="touch-flash" type="button" class="touch-btn touch-flash">閃燈</button>
+          <button id="touch-nitro" type="button" class="touch-btn touch-nitro">氮</button>
+          <button id="touch-handbrake" type="button" class="touch-btn touch-brake">甩</button>
+          <button id="touch-brake" type="button" class="touch-btn touch-brake">煞</button>
+          <button id="touch-throttle" type="button" class="touch-btn touch-gas">油</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5-Tab Pause & Garage / Passport / Multiplayer / Settings Hub -->
+    <div id="pause-modal" class="hub-backdrop hidden">
+      <div class="hub-dialog">
+        <div class="hub-header">
+          <div>
+            <h2>FORMOSA GP · 八德指揮總覽</h2>
+            <p id="hub-sub-summary" class="hub-sub">大湳廣豐商圈 · 紅頭飛影 K5 · NT$ 3,000</p>
+          </div>
+          <button id="btn-close-pause" type="button" class="hub-close-x" aria-label="關閉">✕</button>
+        </div>
+
+        <div class="hub-tabs" role="tablist">
+          <button type="button" class="hub-tab active" data-hub-tab="mode">路線與天候</button>
+          <button type="button" class="hub-tab" data-hub-tab="garage">9車車庫</button>
+          <button type="button" class="hub-tab" data-hub-tab="passport">八德護照</button>
+          <button type="button" class="hub-tab" data-hub-tab="multiplayer">多人連線</button>
+          <button type="button" class="hub-tab" data-hub-tab="settings">系統設定</button>
+        </div>
+
+        <div class="hub-body">
+          <!-- TAB 1: Mode, Track, Weather, Camera -->
+          <section class="hub-pane active" data-hub-pane="mode">
+            <div class="hub-grid-2">
+              <div class="hub-card">
+                <h3>1. 桃園市八德區街道地圖</h3>
+                <div class="track-cards">
+                  <button type="button" class="track-card active" data-track="danan-guangfeng">
+                    <strong>大湳廣豐商圈環線</strong>
+                    <span>介壽路一段 × 廣豐路 × 義勇街 (2.29 km)</span>
+                  </button>
+                  <button type="button" class="track-card" data-track="bade-pond">
+                    <strong>興豐路 × 八德埤塘環線</strong>
+                    <span>興豐路 × 八德埤塘 × 豐德路 (5.36 km)</span>
+                  </button>
+                </div>
+
+                <h3>2. 遊玩模式</h3>
+                <div class="seg-row">
+                  <button type="button" class="seg-btn active" data-mode="free-roam">自由飆街</button>
+                  <button type="button" class="seg-btn" data-mode="race">繞圈對戰</button>
+                  <button type="button" class="seg-btn" data-mode="time-attack">計時幽靈車</button>
+                </div>
+              </div>
+
+              <div class="hub-card">
+                <h3>3. 桃園天空與天候時段</h3>
+                <div class="seg-row">
+                  <button type="button" class="seg-btn" data-weather="day">晴朗白天</button>
+                  <button type="button" class="seg-btn active" data-weather="sunset">夕陽黃昏</button>
+                  <button type="button" class="seg-btn" data-weather="night">霓虹夜晚</button>
+                  <button type="button" class="seg-btn" data-weather="rain">雨夜濕地</button>
+                </div>
+
+                <h3>4. 攝影機視角（或按 C / V 切換）</h3>
+                <div class="seg-row seg-wrap">
+                  <button type="button" class="seg-btn active" data-cam="chase">近距追尾</button>
+                  <button type="button" class="seg-btn" data-cam="far-chase">遠距寬景</button>
+                  <button type="button" class="seg-btn" data-cam="hood">引擎蓋</button>
+                  <button type="button" class="seg-btn" data-cam="bumper">貼地保險桿</button>
+                  <button type="button" class="seg-btn" data-cam="cockpit">3D 駕駛艙</button>
+                </div>
+
+                <h3>5. 街頭互動開關</h3>
+                <div class="toggle-grid">
+                  <label class="switch-row">
+                    <input id="toggle-traffic" type="checkbox" checked />
+                    <span>22 台八德雙向車流 & 擦身連擊</span>
+                  </label>
+                  <label class="switch-row">
+                    <input id="toggle-police" type="checkbox" checked />
+                    <span>黑白警車追緝系統（超速觸發）</span>
+                  </label>
+                  <label class="switch-row">
+                    <input id="toggle-rivals" type="checkbox" checked />
+                    <span>八德 4 位夜間單挑對手（H 閃燈約戰）</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 2: 9-Car Garage -->
+          <section class="hub-pane" data-hub-pane="garage">
+            <div class="hub-grid-2">
+              <div class="hub-card">
+                <h3>選擇座駕（台灣八德街頭原創 9 車型）</h3>
+                <div id="vehicle-grid" class="vehicle-grid"></div>
+              </div>
+              <div class="hub-card">
+                <div id="selected-car-summary" class="selected-car-box"></div>
+                <div id="street-kit-row" class="form-row hidden">
+                  <label>街頭彩蛋車體</label>
+                  <div class="seg-row">
+                    <button type="button" class="seg-btn active" data-kit="taxi">發光小黃營業車</button>
+                    <button type="button" class="seg-btn" data-kit="keitruck">八德直送雙層尾翼貨卡</button>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <label>烤漆色系</label>
+                  <div id="paint-swatches" class="paint-swatches"></div>
+                </div>
+                <div class="form-row-2">
+                  <div>
+                    <label for="plate-input">台灣專屬車牌</label>
+                    <input id="plate-input" type="text" maxlength="8" value="BADE-888" />
+                  </div>
+                  <div>
+                    <label for="nickname-input">車手暱稱</label>
+                    <input id="nickname-input" type="text" maxlength="12" value="八德車手" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 3: Bade Passport & Souvenir Card -->
+          <section class="hub-pane" data-hub-pane="passport">
+            <div class="hub-grid-2">
+              <div class="hub-card">
+                <h3>八德六大地標護照集章（開至路邊光環按 E 打卡）</h3>
+                <div id="passport-grid" class="passport-grid"></div>
+              </div>
+              <div class="hub-card">
+                <h3>戰績與趣味測速紀念卡</h3>
+                <div id="passport-stats" class="stats-summary-grid"></div>
+                <div id="souvenir-preview" class="souvenir-preview">
+                  駕駛經過路守測速鏡頭或完成單圈後，可立即匯出八德狂飆紀念圖卡！
+                </div>
+                <button id="btn-download-card" type="button" class="btn-primary">
+                  下載八德紀念圖卡 PNG
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 4: Zero-Backend WebRTC P2P Multiplayer -->
+          <section class="hub-pane" data-hub-pane="multiplayer">
+            <div class="hub-grid-2">
+              <div class="hub-card">
+                <h3>WebRTC P2P 免伺服器即時飆車連線</h3>
+                <div class="mp-row">
+                  <input
+                    id="room-code-input"
+                    type="text"
+                    maxlength="8"
+                    placeholder="輸入 4~6 碼房號 (如 BADE88)"
+                  />
+                  <button id="btn-create-room" type="button" class="btn-secondary">建立房間</button>
+                  <button id="btn-join-room" type="button" class="btn-primary">加入</button>
+                  <button id="btn-leave-room" type="button" class="btn-ghost hidden">離開</button>
+                </div>
+                <div id="multiplayer-status" class="mp-status">單機模式 · 可隨時免重載連線</div>
+                <div class="form-row">
+                  <label>好友碰撞規則</label>
+                  <div class="seg-row">
+                    <button type="button" class="seg-btn active" data-collision="ghost">半透明隱形</button>
+                    <button type="button" class="seg-btn" data-collision="elastic">輕推擦撞</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="hub-card">
+                <h3>房間車友名單與快捷語音（數字鍵 1~4）</h3>
+                <div id="peer-list" class="peer-list">目前無連線車友</div>
+                <div id="quick-chat-row" class="quick-chat-row">
+                  <button type="button" class="chat-chip" data-chat="1">[1] 讓一下!</button>
+                  <button type="button" class="chat-chip" data-chat="2">[2] 介壽路直路拼了!</button>
+                  <button type="button" class="chat-chip" data-chat="3">[3] 小心路守測速!</button>
+                  <button type="button" class="chat-chip" data-chat="4">[4] 雙層尾翼太帥了!</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 5: Quality, Audio & Assist Settings -->
+          <section class="hub-pane" data-hub-pane="settings">
+            <div class="hub-grid-2">
+              <div class="hub-card">
+                <h3>畫面渲染品質</h3>
+                <div class="seg-row">
+                  <button type="button" class="seg-btn active" data-quality="high">高畫質 + 光暈速感</button>
+                  <button type="button" class="seg-btn" data-quality="medium">中畫質</button>
+                  <button type="button" class="seg-btn" data-quality="low">低耗能</button>
+                </div>
+
+                <h3>音效與語音設定</h3>
+                <div class="form-row">
+                  <label for="volume-slider">主音量：<span id="volume-val">75%</span></label>
+                  <input id="volume-slider" type="range" min="0" max="100" value="75" />
+                </div>
+                <label class="switch-row">
+                  <input id="toggle-warden-voice" type="checkbox" checked />
+                  <span>路守測速中文語音預警 (zh-TW)</span>
+                </label>
+              </div>
+
+              <div class="hub-card">
+                <h3>手感調校與操作指南</h3>
+                <div class="form-row">
+                  <label for="drift-assist-slider">甩尾輔助鎖定：<span id="drift-assist-val">45%</span></label>
+                  <input id="drift-assist-slider" type="range" min="0" max="100" value="45" />
+                </div>
+                <p class="hub-note">
+                  支援完整鍵盤、手機觸控與 Xbox/PS 藍牙手把。在車庫或總覽變更設定會即時套用至八德街景與愛車！<br />
+                  地圖街廓資料 © OpenStreetMap contributors (ODbL)
+                </p>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="hub-footer">
+          <button id="btn-restart-session" type="button" class="btn-secondary">
+            回到起跑點重跑
+          </button>
+          <button id="btn-resume-drive" type="button" class="btn-primary hub-resume-btn">
+            回到八德街頭 ▶
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Finish & Souvenir Card Overlay -->
+    <div id="finish-modal" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-badge">FORMOSA GP · 桃園市八德區</div>
+        <h2 id="finish-title">衝線完賽！</h2>
+        <div id="finish-stats" class="finish-stats"></div>
+        <div class="souvenir-preview">
+          <img id="souvenir-img" alt="八德紀念卡" class="hidden" />
+        </div>
+        <div class="finish-actions">
+          <button id="btn-finish-download" type="button" class="btn-secondary">
+            下載趣味紀念卡 PNG
+          </button>
+          <button id="btn-play-again" type="button" class="btn-primary">再飆一輪</button>
+          <button id="btn-open-hub-from-finish" type="button" class="btn-ghost">開啟總覽</button>
+        </div>
+      </div>
     </div>
 
     <script type="module" src="/src/main.ts"></script>

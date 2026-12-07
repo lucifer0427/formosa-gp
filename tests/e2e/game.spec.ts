@@ -1,7 +1,30 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('Formosa GP Bade Edition E2E Verification', () => {
-  test('renders 3D garage with 9 vehicles, switches track/weather, drives and accelerates with zero console errors', async ({
+type WindowApi = {
+  __FORMOSA_GP__: {
+    getState: () => {
+      track: string;
+      mode: string;
+      weather: string;
+      quality: string;
+      cameraMode: string;
+      inSplash: boolean;
+      isPaused: boolean;
+      inMenu: boolean;
+      vehicleId: string;
+      plateText: string;
+      speedKmh: number;
+      nitroFuel: number;
+      buildingCount: number;
+      roomCode: string | null;
+      peerCount: number;
+    };
+    setQuality: (q: 'high' | 'medium' | 'low') => void;
+  };
+};
+
+test.describe('Formosa GP v3.0 · 八德狂飆 E2E Verification', () => {
+  test('renders live-3D splash, 5-tab hub, 5 cameras incl. cockpit, switches track/plate, and drives with zero errors', async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -12,32 +35,63 @@ test.describe('Formosa GP Bade Edition E2E Verification', () => {
 
     await page.goto('./');
     await expect(page.locator('#game-canvas')).toBeVisible();
-    await expect(page.locator('.vehicle-card')).toHaveCount(9);
+    await expect(page.locator('#br-splash')).toBeVisible();
 
-    // Customize Taiwan license plate and select Bade Pond circuit + Free Roam + Low quality for SwiftShader
-    await page.fill('#plate-input', 'BADE-999');
-    await page.click('[data-track="bade-pond"]');
-    await page.click('[data-mode="free-roam"]');
-    await page.click('[data-weather="night"]');
-    await page.click('[data-quality="low"]');
-    await page.click('#btn-start-game');
-
+    // Launch directly from 3D Splash -> Frosted HUD
+    await page.click('#btn-splash-start');
     await expect(page.locator('#hud-overlay')).toBeVisible();
-    await expect(page.locator('#hud-plate')).toHaveText('BADE-999');
+    await expect(page.locator('#br-splash')).toHaveClass(/hidden/);
 
-    // Hold throttle (W) + Nitro (ShiftLeft) and poll until Rapier3D accelerates car past 15 km/h
+    // Open 5-Tab Pause Hub
+    await page.click('#btn-open-pause');
+    await expect(page.locator('#pause-modal')).toBeVisible();
+
+    // Tab 5 Settings -> choose Low quality for fast SwiftShader physics
+    await page.click('.hub-tab[data-hub-tab="settings"]');
+    await page.click('#pause-modal [data-quality="low"]');
+
+    // Tab 2 Garage -> verify 9 vehicles & customize plate
+    await page.click('.hub-tab[data-hub-tab="garage"]');
+    await expect(page.locator('.vehicle-item')).toHaveCount(9);
+    await page.fill('#plate-input', 'BADE-999');
+
+    // Tab 1 Mode -> switch to Bade Pond & Night weather
+    await page.click('.hub-tab[data-hub-tab="mode"]');
+    await page.click('#pause-modal [data-track="bade-pond"]');
+    await page.click('#pause-modal [data-weather="night"]');
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(() => (window as unknown as WindowApi).__FORMOSA_GP__.getState().track),
+        { timeout: 10_000 }
+      )
+      .toBe('bade-pond');
+
+    await page.click('#btn-resume-drive');
+    await expect(page.locator('#pause-modal')).toHaveClass(/hidden/);
+
+    // Cycle through all 5 cameras (chase -> far-chase -> hood -> bumper -> cockpit -> chase)
+    const expectedModes = ['far-chase', 'hood', 'bumper', 'cockpit', 'chase'];
+    for (const expected of expectedModes) {
+      await page.keyboard.press('KeyC');
+      const cam = await page.evaluate(
+        () => (window as unknown as WindowApi).__FORMOSA_GP__.getState().cameraMode
+      );
+      expect(cam).toBe(expected);
+      if (expected === 'cockpit') {
+        await expect(page.locator('body')).toHaveClass(/cockpit-mode/);
+        await expect(page.locator('#hud-speedo')).toHaveCSS('opacity', '0');
+      }
+    }
+
+    // Hold throttle (W) + Nitro (ShiftLeft) and verify acceleration + Nitro draw + >= 200 buildings
     await page.keyboard.down('KeyW');
     await page.keyboard.down('ShiftLeft');
     await expect
       .poll(
         async () =>
           page.evaluate(
-            () =>
-              (
-                window as unknown as {
-                  __FORMOSA_GP__: { getState: () => { speedKmh: number } };
-                }
-              ).__FORMOSA_GP__.getState().speedKmh
+            () => (window as unknown as WindowApi).__FORMOSA_GP__.getState().speedKmh
           ),
         { timeout: 12_000 }
       )
@@ -45,22 +99,11 @@ test.describe('Formosa GP Bade Edition E2E Verification', () => {
     await page.keyboard.up('ShiftLeft');
     await page.keyboard.up('KeyW');
 
-    const state = await page.evaluate(() => {
-      return (
-        window as unknown as {
-          __FORMOSA_GP__: {
-            getState: () => {
-              speedKmh: number;
-              inMenu: boolean;
-              buildingCount: number;
-              nitroFuel: number;
-            };
-          };
-        }
-      ).__FORMOSA_GP__.getState();
-    });
-
+    const state = await page.evaluate(() =>
+      (window as unknown as WindowApi).__FORMOSA_GP__.getState()
+    );
     expect(state.inMenu).toBe(false);
+    expect(state.plateText).toBe('BADE-999');
     expect(state.speedKmh).toBeGreaterThan(15);
     expect(state.buildingCount).toBeGreaterThanOrEqual(200);
     expect(state.nitroFuel).toBeLessThan(100);
@@ -76,14 +119,25 @@ test.describe('Formosa GP Bade Edition E2E Verification', () => {
     await pageA.goto('./?room=E2ETST&transport=local');
     await pageB.goto('./?room=E2ETST&transport=local');
 
-    await pageA.waitForTimeout(900);
+    await pageA.waitForFunction(() => Boolean((window as unknown as WindowApi).__FORMOSA_GP__));
+    await pageB.waitForFunction(() => Boolean((window as unknown as WindowApi).__FORMOSA_GP__));
 
-    const stateA = await pageA.evaluate(() => {
-      return (window as unknown as { __FORMOSA_GP__: { getState: () => { roomCode: string; peerCount: number } } }).__FORMOSA_GP__.getState();
-    });
-    const stateB = await pageB.evaluate(() => {
-      return (window as unknown as { __FORMOSA_GP__: { getState: () => { roomCode: string; peerCount: number } } }).__FORMOSA_GP__.getState();
-    });
+    await expect
+      .poll(
+        async () =>
+          pageA.evaluate(
+            () => (window as unknown as WindowApi).__FORMOSA_GP__?.getState().peerCount ?? 0
+          ),
+        { timeout: 20_000 }
+      )
+      .toBeGreaterThanOrEqual(1);
+
+    const stateA = await pageA.evaluate(() =>
+      (window as unknown as WindowApi).__FORMOSA_GP__.getState()
+    );
+    const stateB = await pageB.evaluate(() =>
+      (window as unknown as WindowApi).__FORMOSA_GP__.getState()
+    );
 
     expect(stateA.roomCode).toBe('E2ETST');
     expect(stateB.roomCode).toBe('E2ETST');
@@ -107,15 +161,13 @@ test.describe('Formosa GP Bade Edition E2E Verification', () => {
     });
 
     await page.goto('./');
-    await expect(page.locator('#touch-controls')).toHaveClass(/hidden/);
-
-    await page.click('[data-track="danan-guangfeng"]');
-    await page.click('[data-mode="free-roam"]');
-    await page.click('[data-weather="sunset"]');
-    await page.click('[data-quality="low"]');
-    await page.click('#btn-start-game');
-
+    await expect(page.locator('#hud-overlay')).toHaveClass(/hidden/);
+    await page.click('#btn-splash-start');
     await expect(page.locator('#touch-controls')).toBeVisible();
+
+    await page.evaluate(() =>
+      (window as unknown as WindowApi).__FORMOSA_GP__.setQuality('low')
+    );
 
     const boxes = await page.evaluate(() => {
       const rect = (sel: string) => {
@@ -124,11 +176,11 @@ test.describe('Formosa GP Bade Edition E2E Verification', () => {
         return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, w: r.width, h: r.height };
       };
       return {
-        topLeft: rect('.hud-top .hud-card:first-child'),
-        topRight: rect('.hud-top .hud-card:last-child'),
+        topLeft: rect('.hud-top-left'),
+        topRight: rect('.hud-top-right'),
         minimap: rect('#minimap-canvas'),
-        speedometer: rect('.speedometer'),
-        gasBtn: rect('#touch-gas'),
+        speedometer: rect('#hud-speedo'),
+        gasBtn: rect('#touch-throttle'),
         leftBtn: rect('#touch-left'),
       };
     });
@@ -138,8 +190,8 @@ test.describe('Formosa GP Bade Edition E2E Verification', () => {
     expect(boxes.minimap.bottom).toBeLessThan(boxes.leftBtn.y);
     expect(boxes.speedometer.bottom).toBeLessThan(boxes.gasBtn.y);
 
-    // Hold #touch-gas via touch PointerEvent and verify acceleration without text selection
-    await page.locator('#touch-gas').dispatchEvent('pointerdown', {
+    // Hold #touch-throttle via touch PointerEvent and verify acceleration without text selection
+    await page.locator('#touch-throttle').dispatchEvent('pointerdown', {
       pointerId: 1,
       pointerType: 'touch',
     });
@@ -147,12 +199,7 @@ test.describe('Formosa GP Bade Edition E2E Verification', () => {
       .poll(
         async () =>
           page.evaluate(
-            () =>
-              (
-                window as unknown as {
-                  __FORMOSA_GP__: { getState: () => { speedKmh: number } };
-                }
-              ).__FORMOSA_GP__.getState().speedKmh
+            () => (window as unknown as WindowApi).__FORMOSA_GP__.getState().speedKmh
           ),
         { timeout: 12_000 }
       )
@@ -161,7 +208,7 @@ test.describe('Formosa GP Bade Edition E2E Verification', () => {
     const selectedText = await page.evaluate(() => window.getSelection()?.toString() ?? '');
     expect(selectedText).toBe('');
 
-    await page.locator('#touch-gas').dispatchEvent('pointerup', {
+    await page.locator('#touch-throttle').dispatchEvent('pointerup', {
       pointerId: 1,
       pointerType: 'touch',
     });

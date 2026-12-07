@@ -3,6 +3,8 @@ import type { VehicleInputState } from '../vehicle/VehicleController';
 export interface ActionCallbacks {
   onCycleCamera: () => void;
   onHorn: () => void;
+  onFlashHighBeam?: () => void;
+  onInteract?: () => void;
   onQuickChat: (index: number) => void;
   onToggleMenu: () => void;
 }
@@ -18,6 +20,7 @@ export class InputManager {
     brake: false,
     handbrake: false,
     nitro: false,
+    lookBack: false,
   };
 
   constructor(private callbacks: ActionCallbacks) {
@@ -46,6 +49,7 @@ export class InputManager {
     this.touchState.brake = false;
     this.touchState.handbrake = false;
     this.touchState.nitro = false;
+    this.touchState.lookBack = false;
     for (const el of this.touchButtonEls) {
       el.classList.remove('active');
     }
@@ -66,9 +70,18 @@ export class InputManager {
     }
     if (!this.keys.has(code)) {
       if (code === 'KeyR') this.resetPending = true;
-      if (code === 'KeyC') this.callbacks.onCycleCamera();
-      if (code === 'KeyH') this.callbacks.onHorn();
-      if (code === 'Escape') this.callbacks.onToggleMenu();
+      if (code === 'KeyC' || code === 'KeyV') this.callbacks.onCycleCamera();
+      if (code === 'KeyH') {
+        this.callbacks.onHorn();
+        this.callbacks.onFlashHighBeam?.();
+      }
+      if (code === 'KeyQ') {
+        this.callbacks.onFlashHighBeam?.();
+      }
+      if (code === 'KeyE' || code === 'Enter') {
+        this.callbacks.onInteract?.();
+      }
+      if (code === 'Escape' || code === 'KeyP') this.callbacks.onToggleMenu();
       if (code === 'Digit1') this.callbacks.onQuickChat(0);
       if (code === 'Digit2') this.callbacks.onQuickChat(1);
       if (code === 'Digit3') this.callbacks.onQuickChat(2);
@@ -80,6 +93,10 @@ export class InputManager {
   private onKeyUp = (e: KeyboardEvent): void => {
     this.keys.delete(e.code);
   };
+
+  public isLookingBack(): boolean {
+    return this.keys.has('KeyB') || this.touchState.lookBack;
+  }
 
   public bindTouchButton(
     el: HTMLElement | null,
@@ -98,21 +115,19 @@ export class InputManager {
     const preventNative = (e: Event) => {
       e.preventDefault();
     };
-
-    // Block iOS WebKit long-press text selection, magnifying glass & callout menu
-    el.addEventListener('touchstart', preventNative, { passive: false });
-    el.addEventListener('touchmove', preventNative, { passive: false });
-    el.addEventListener('touchend', preventNative, { passive: false });
-    el.addEventListener('touchcancel', preventNative, { passive: false });
     el.addEventListener('contextmenu', preventNative);
     el.addEventListener('selectstart', preventNative);
+    el.addEventListener('touchstart', preventNative, { passive: false });
+    el.addEventListener('touchmove', preventNative, { passive: false });
 
-    el.addEventListener('pointerdown', (e) => {
+    el.addEventListener('pointerdown', (e: PointerEvent) => {
       e.preventDefault();
-      try {
-        el.setPointerCapture(e.pointerId);
-      } catch {
-        // Synthetic tests or unsupported pointers may ignore capture
+      if (typeof el.setPointerCapture === 'function') {
+        try {
+          el.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore pointer capture errors on synthetic pointers
+        }
       }
       activePointers.add(e.pointerId);
       sync();

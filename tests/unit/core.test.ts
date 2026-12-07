@@ -2,6 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { formatLapTime, RaceManager } from '../../src/game/RaceManager';
+import { computeNearMissReward } from '../../src/ai/TrafficManager';
+import {
+  BADE_PASSPORT_SPOTS,
+  PassportStore,
+  type StorageLike,
+} from '../../src/game/BadePassportSystem';
+import { createInitialPoliceHeatState, stepPoliceHeat } from '../../src/game/PoliceChaseSystem';
+import { stepSpDuelBars } from '../../src/game/RivalDuelSystem';
+import { computeSectionAverageKmh, getRoadLimitKmh } from '../../src/game/RoadWardenSystem';
 import { SpeedCameraSystem } from '../../src/game/SpeedCameraSystem';
 import {
   computePathLength,
@@ -179,5 +188,118 @@ describe('Speed Camera, Engine Telemetry, Plate & Multiplayer Serialization', ()
       };
       expect(map.buildings.length).toBeGreaterThanOrEqual(200);
     }
+  });
+});
+
+describe('Bade Rush v3.0 Gameplay Mechanics (Traffic, Road Warden, Police, Rivals, Passport)', () => {
+  it('computes Near-Miss combo cash and Nitro rewards capped at 10x combo', () => {
+    const c1 = computeNearMissReward(100, 1);
+    const c5 = computeNearMissReward(100, 5);
+    const c15 = computeNearMissReward(100, 15);
+    expect(c1.bonusCash).toBe(220);
+    expect(c5.bonusCash).toBe(1100);
+    expect(c15.bonusCash).toBe(2200); // clamped at combo=10 -> 220 * 10
+    expect(c15.nitroGain).toBeGreaterThan(c1.nitroGain);
+  });
+
+  it('computes Road Warden street limits and section average speed accurately', () => {
+    expect(getRoadLimitKmh('介壽路一段')).toBe(50);
+    expect(getRoadLimitKmh('興豐路')).toBe(60);
+    expect(getRoadLimitKmh('義勇街')).toBe(40);
+    // 1000m in 36s => 100 km/h
+    expect(computeSectionAverageKmh(1000, 36)).toBe(100);
+    expect(computeSectionAverageKmh(0, 10)).toBe(0);
+  });
+
+  it('progresses Police Heat on violation, busts when cornered, and clears on evade', () => {
+    let heat = createInitialPoliceHeatState();
+    heat = stepPoliceHeat(heat, {
+      dt: 0.5,
+      speedKmh: 120,
+      speedLimitKmh: 50,
+      roadViolation: true,
+      nearestPoliceDist: 20,
+      inPitStop: false,
+    });
+    expect(heat.heatLevel).toBe(1);
+    expect(heat.status).toBe('pursuit');
+
+    // Simulate cornered for 3.5s -> busted
+    let bustHeat = { ...heat };
+    for (let i = 0; i < 8; i++) {
+      bustHeat = stepPoliceHeat(bustHeat, {
+        dt: 0.5,
+        speedKmh: 5,
+        speedLimitKmh: 50,
+        roadViolation: false,
+        nearestPoliceDist: 8,
+        inPitStop: false,
+      });
+    }
+    expect(bustHeat.status).toBe('busted');
+    expect(bustHeat.heatLevel).toBe(0);
+
+    // Simulate evading beyond 155m for 6s -> escaped
+    let evadeHeat = { ...heat };
+    for (let i = 0; i < 12; i++) {
+      evadeHeat = stepPoliceHeat(evadeHeat, {
+        dt: 0.5,
+        speedKmh: 140,
+        speedLimitKmh: 50,
+        roadViolation: false,
+        nearestPoliceDist: 180,
+        inPitStop: false,
+      });
+    }
+    expect(evadeHeat.status).toBe('escaped');
+    expect(evadeHeat.heatLevel).toBe(0);
+  });
+
+  it('drains trailing driver SP health bars beyond 6m gap and declares winner', () => {
+    // Within 6m deadzone -> no drain
+    const deadzone = stepSpDuelBars(100, 100, 4.5, 1.0);
+    expect(deadzone.playerSp).toBe(100);
+    expect(deadzone.rivalSp).toBe(100);
+    expect(deadzone.outcome).toBe('ongoing');
+
+    // Leading by 30m drains rival SP to victory
+    let pSp = 100;
+    let rSp = 100;
+    let outcome: 'ongoing' | 'win' | 'lose' = 'ongoing';
+    for (let i = 0; i < 15; i++) {
+      const next = stepSpDuelBars(pSp, rSp, 30, 0.5);
+      pSp = next.playerSp;
+      rSp = next.rivalSp;
+      outcome = next.outcome;
+      if (outcome !== 'ongoing') break;
+    }
+    expect(pSp).toBe(100);
+    expect(rSp).toBe(0);
+    expect(outcome).toBe('win');
+  });
+
+  it('persists Bade Passport stamps and wallet rewards in storage', () => {
+    const mem = new Map<string, string>();
+    const storage: StorageLike = {
+      getItem: (k) => mem.get(k) ?? null,
+      setItem: (k, v) => mem.set(k, v),
+    };
+
+    const store = new PassportStore(storage);
+    expect(store.getData().walletNtd).toBe(3000);
+    expect(BADE_PASSPORT_SPOTS).toHaveLength(6);
+
+    const first = store.stampSpot(BADE_PASSPORT_SPOTS[0].id);
+    expect(first.isNewStamp).toBe(true);
+    expect(first.rewardNtd).toBe(2000);
+    expect(first.visitedCount).toBe(1);
+
+    const revisit = store.stampSpot(BADE_PASSPORT_SPOTS[0].id);
+    expect(revisit.isNewStamp).toBe(false);
+    expect(revisit.rewardNtd).toBe(500);
+
+    const reloaded = new PassportStore(storage);
+    expect(reloaded.getData().walletNtd).toBe(5500);
+    expect(reloaded.getData().visitedSpotIds).toContain(BADE_PASSPORT_SPOTS[0].id);
   });
 });

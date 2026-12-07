@@ -16,6 +16,10 @@ export class SoundEngine {
   private engineFilter: BiquadFilterNode | null = null;
   private screechGain: GainNode | null = null;
   private muted = false;
+  private masterVolume = 0.7;
+  private noiseBuffer: AudioBuffer | null = null;
+  private sirenTimer: number | null = null;
+  private sirenHigh = false;
   private profile: EngineSoundProfile = 'highrev-fwd';
 
   public init(): void {
@@ -30,7 +34,7 @@ export class SoundEngine {
 
     this.ctx = new AudioCtx();
     this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.value = 0.28;
+    this.masterGain.gain.value = this.muted ? 0 : this.masterVolume * 0.4;
     this.masterGain.connect(this.ctx.destination);
 
     // Engine synth chain
@@ -57,15 +61,15 @@ export class SoundEngine {
     this.oscPrimary.start();
     this.oscHarmonic.start();
 
-    // Tire screech noise generator
+    // Tire screech & wind whoosh noise buffer
     const bufferSize = this.ctx.sampleRate * 2;
-    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = noiseBuffer.getChannelData(0);
+    this.noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = this.noiseBuffer.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) {
       data[i] = Math.random() * 2 - 1;
     }
     const noise = this.ctx.createBufferSource();
-    noise.buffer = noiseBuffer;
+    noise.buffer = this.noiseBuffer;
     noise.loop = true;
 
     const screechFilter = this.ctx.createBiquadFilter();
@@ -97,10 +101,25 @@ export class SoundEngine {
     }
   }
 
+  public setMasterVolume(vol01: number): void {
+    this.masterVolume = Math.max(0, Math.min(1, vol01));
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(
+        this.muted ? 0 : this.masterVolume * 0.4,
+        this.ctx.currentTime,
+        0.05
+      );
+    }
+  }
+
   public setMuted(muted: boolean): void {
     this.muted = muted;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.28, this.ctx.currentTime, 0.05);
+      this.masterGain.gain.setTargetAtTime(
+        muted ? 0 : this.masterVolume * 0.4,
+        this.ctx.currentTime,
+        0.05
+      );
     }
   }
 
@@ -133,7 +152,6 @@ export class SoundEngine {
       baseFreq = 180 + rpmNorm * 680;
       harmonicRatio = 1.5;
     } else if (this.profile === 'highrev-fwd') {
-      // Iconic two-stage high-RPM surge above 5800 RPM
       const highCamBoost = rpm > 5800 ? 1.25 : 1.0;
       baseFreq = (65 + rpmNorm * 220) * highCamBoost;
       harmonicRatio = rpm > 5800 ? 2.5 : 2.0;
@@ -180,10 +198,97 @@ export class SoundEngine {
     osc.stop(now + 0.11);
   }
 
+  public playNearMissWhoosh(): void {
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer || this.muted) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 1.8;
+    filter.frequency.setValueAtTime(900, now);
+    filter.frequency.exponentialRampToValueAtTime(220, now + 0.22);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.01, now);
+    gain.gain.linearRampToValueAtTime(0.28, now + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(now);
+    src.stop(now + 0.25);
+  }
+
+  public playDuelChime(victory = false): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const notes = victory ? [523, 659, 784, 1046] : [587, 880];
+    notes.forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      const start = now + idx * 0.08;
+      gain.gain.setValueAtTime(0.22, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.19);
+    });
+  }
+
+  public playStampChime(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    [659, 784, 988].forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const t0 = now + idx * 0.07;
+      gain.gain.setValueAtTime(0.2, t0);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.22);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t0);
+      osc.stop(t0 + 0.23);
+    });
+  }
+
+  public setSirenActive(active: boolean): void {
+    if (!active) {
+      if (this.sirenTimer !== null) {
+        window.clearInterval(this.sirenTimer);
+        this.sirenTimer = null;
+      }
+      return;
+    }
+    if (this.sirenTimer !== null) return;
+    const pulse = () => {
+      if (!this.ctx || !this.masterGain || this.muted) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'square';
+      this.sirenHigh = !this.sirenHigh;
+      osc.frequency.value = this.sirenHigh ? 920 : 680;
+      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.31);
+    };
+    pulse();
+    this.sirenTimer = window.setInterval(pulse, 340);
+  }
+
   public playHorn(): void {
     if (!this.ctx || !this.masterGain || this.muted) return;
     const now = this.ctx.currentTime;
-    // Classic dual-tone Taiwan car horn (420 Hz + 510 Hz)
     for (const freq of [420, 510]) {
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();

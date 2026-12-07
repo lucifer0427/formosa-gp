@@ -551,11 +551,9 @@ export function buildBadeRoadsAndTerrain(
     group.add(decal);
   }
 
-  // 8. Closed-Circuit Safety Barriers (outside sidewalk edge)
-  if (closedCircuitMode) {
-    const barriers = buildCircuitBarrierMeshes(map);
-    group.add(barriers);
-  }
+  // 8. Outer Street Containment Barriers (matching PhysicsWorld barriers)
+  const barriers = buildCircuitBarrierMeshes(map, closedCircuitMode);
+  group.add(barriers);
 
   return { group, roadMaterial };
 }
@@ -611,15 +609,23 @@ function buildStartGantry(roadWidth: number, title: string): THREE.Group {
   return g;
 }
 
-function buildCircuitBarrierMeshes(map: BadeMapData): THREE.Group {
+function buildCircuitBarrierMeshes(map: BadeMapData, closedCircuitMode: boolean): THREE.Group {
   const g = new THREE.Group();
   const path = map.circuitPath;
   const roadWidth = map.roads[0]?.width ?? 18;
-  const halfOffset = roadWidth * 0.5 + 3.1;
+  const halfOffset = roadWidth * 0.5 + (closedCircuitMode ? 3.1 : 4.1);
 
-  const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
-  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 });
-  const unitGeo = new THREE.BoxGeometry(0.55, 0.98, 1);
+  const redMat = new THREE.MeshStandardMaterial({
+    color: closedCircuitMode ? 0xdc2626 : 0x334155,
+    roughness: 0.45,
+    metalness: closedCircuitMode ? 0.1 : 0.6,
+  });
+  const whiteMat = new THREE.MeshStandardMaterial({
+    color: closedCircuitMode ? 0xf1f5f9 : 0x64748b,
+    roughness: 0.45,
+    metalness: closedCircuitMode ? 0.1 : 0.65,
+  });
+  const unitGeo = new THREE.BoxGeometry(0.42, closedCircuitMode ? 0.98 : 0.72, 1);
 
   const redMatrices: THREE.Matrix4[] = [];
   const whiteMatrices: THREE.Matrix4[] = [];

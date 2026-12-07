@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createTaiwanPlateTexture } from './LicensePlateTexture';
+import { buildCockpit } from './CockpitBuilder';
 import type { BodySilhouette, PlateStyle, VehicleSpec } from './VehicleSpecs';
 
 export interface BuiltVehicleModel {
@@ -13,11 +14,16 @@ export interface BuiltVehicleModel {
   paintMaterials: THREE.MeshPhysicalMaterial[];
   plateMaterials: THREE.MeshStandardMaterial[];
   nitroFlames: THREE.Mesh[];
+  cockpitOffsets: { driverX: number; eyeY: number; eyeZ: number };
   setPaintColor(hex: string): void;
   setLicensePlate(text: string, style?: PlateStyle): void;
   setBraking(braking: boolean): void;
   setBrakeHeat(heat01: number): void;
   setHeadlights(on: boolean): void;
+  setSpotlightsEnabled(enabled: boolean): void;
+  flashHighBeams(active: boolean): void;
+  setCockpitView(active: boolean): void;
+  updateCockpit(speedKmh: number, steerAngle: number, nitroActive: boolean, limitKmh: number): void;
   setNitro(active: boolean, intensity?: number): void;
   setGhostOpacity(opacity: number): void;
 }
@@ -425,12 +431,25 @@ export function buildVehicleModel(
   steeringWheel.rotation.x = 0.32;
   bodyGroup.add(steeringWheel);
 
+  const seatBacks: THREE.Object3D[] = [];
   for (const sx of [-W * 0.19, W * 0.19]) {
     const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.52, 0.11), interiorMat);
     seatBack.position.set(sx, bodyBottomY + 0.68, -0.2);
     seatBack.rotation.x = -0.18;
     bodyGroup.add(seatBack);
+    seatBacks.push(seatBack);
   }
+
+  const cockpit = buildCockpit(spec);
+  cockpit.group.position.y = bodyBottomY;
+  bodyGroup.add(cockpit.group);
+  const cockpitHideMeshes: THREE.Object3D[] = [
+    cabinGlass,
+    roofCap,
+    dash,
+    steeringWheel,
+    ...seatBacks,
+  ];
 
   // 6. Carbon-Fiber Aero Kit (Front Splitter, Side Skirts, Rear Diffuser & Fins)
   const splitter = new THREE.Mesh(
@@ -735,6 +754,25 @@ export function buildVehicleModel(
     }
   }
 
+  let headlightsOn = false;
+  let highBeamsOn = false;
+  let spotlightsEnabled = true;
+  const syncLights = () => {
+    if (highBeamsOn) {
+      headlightMat.emissiveIntensity = 5.2;
+      for (const s of headLightSpots) {
+        s.visible = spotlightsEnabled;
+        s.intensity = spotlightsEnabled ? 120 : 0;
+      }
+    } else {
+      headlightMat.emissiveIntensity = headlightsOn ? 3.0 : 1.3;
+      for (const s of headLightSpots) {
+        s.visible = spotlightsEnabled && headlightsOn;
+        s.intensity = spotlightsEnabled && headlightsOn ? 56 : 0;
+      }
+    }
+  };
+
   return {
     root,
     bodyGroup,
@@ -746,6 +784,11 @@ export function buildVehicleModel(
     paintMaterials: [paintMat],
     plateMaterials: [plateMat],
     nitroFlames,
+    cockpitOffsets: {
+      driverX: cockpit.driverX,
+      eyeY: bodyBottomY + cockpit.eyeY,
+      eyeZ: cockpit.eyeZ,
+    },
     setPaintColor(hex: string) {
       paintMat.color.set(hex);
     },
@@ -765,10 +808,25 @@ export function buildVehicleModel(
       }
     },
     setHeadlights(on: boolean) {
-      headlightMat.emissiveIntensity = on ? 3.0 : 1.3;
-      for (const s of headLightSpots) {
-        s.intensity = on ? 56 : 0;
+      headlightsOn = on;
+      syncLights();
+    },
+    setSpotlightsEnabled(enabled: boolean) {
+      spotlightsEnabled = enabled;
+      syncLights();
+    },
+    flashHighBeams(active: boolean) {
+      highBeamsOn = active;
+      syncLights();
+    },
+    setCockpitView(active: boolean) {
+      cockpit.group.visible = active;
+      for (const m of cockpitHideMeshes) {
+        m.visible = !active;
       }
+    },
+    updateCockpit(speedKmh: number, steerAngle: number, nitroActive: boolean, limitKmh: number) {
+      cockpit.update(speedKmh, steerAngle, nitroActive, limitKmh);
     },
     setNitro(active: boolean, intensity = 1) {
       const jitter = 0.85 + Math.random() * 0.35;
